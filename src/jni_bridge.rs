@@ -20,6 +20,14 @@ use crate::search::{dictionary, search_symbols};
 use crate::themes::{compute_theme_summaries, ThemeSummary};
 
 static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+static PROVIDER: OnceLock<Result<FreePublicProvider, String>> = OnceLock::new();
+
+fn shared_provider() -> Result<&'static FreePublicProvider, String> {
+    PROVIDER
+        .get_or_init(|| FreePublicProvider::try_default().map_err(|e| e.to_string()))
+        .as_ref()
+        .map_err(|e| e.clone())
+}
 
 fn runtime() -> &'static tokio::runtime::Runtime {
     RUNTIME.get_or_init(|| {
@@ -199,7 +207,7 @@ pub fn build_metrics(
 
 async fn fetch_boards_with_provider<P: MarketDataProvider>(provider: &P, ts: i64) -> BoardsPayload {
     let sess = us_market_session(ts);
-    let eco_events = upcoming_eco_events(ts, 8);
+    let eco_events = upcoming_eco_events(ts, 16);
 
     let mut yahoo_pairs: Vec<(&str, &str)> = Vec::new();
     let mut upbit_markets: Vec<&str> = Vec::new();
@@ -300,7 +308,7 @@ async fn fetch_boards_with_provider<P: MarketDataProvider>(provider: &P, ts: i64
 pub fn fetch_boards_json_str() -> String {
     let ts = now_ts();
     let payload = runtime().block_on(async {
-        let provider = match FreePublicProvider::try_default() {
+        let provider = match shared_provider() {
             Ok(p) => p,
             Err(e) => {
                 let sess = us_market_session(ts);
@@ -316,11 +324,11 @@ pub fn fetch_boards_json_str() -> String {
                     macro_crypto: vec![],
                     headlines: vec![],
                     themes: compute_theme_summaries(&[]),
-                    eco_events: upcoming_eco_events(ts, 8),
+                    eco_events: upcoming_eco_events(ts, 16),
                 };
             }
         };
-        fetch_boards_with_provider(&provider, ts).await
+        fetch_boards_with_provider(provider, ts).await
     });
 
     serde_json::to_string(&payload).unwrap_or_else(|_| {
@@ -371,7 +379,7 @@ pub fn fetch_detail_json_str(symbol: &str, range: &str) -> String {
         });
 
     let payload = runtime().block_on(async {
-        let provider = match FreePublicProvider::try_default() {
+        let provider = match shared_provider() {
             Ok(p) => p,
             Err(e) => {
                 return DetailPayload {

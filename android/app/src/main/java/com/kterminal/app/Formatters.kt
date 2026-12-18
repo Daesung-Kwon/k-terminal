@@ -46,7 +46,9 @@ data class EcoEventUi(
     val titleKo: String,
     val importance: String,
     val dDay: Long,
-    val dDayLabel: String
+    val dDayLabel: String,
+    val category: String = "MACRO",
+    val symbol: String? = null
 )
 
 object Formatters {

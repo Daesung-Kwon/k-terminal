@@ -370,11 +370,17 @@
             android:layout_height="1dp"
             android:background="@color/kt_divider" />
 
-        <!-- 4-Quadrant Bloomberg Launchpad Console (Left 55% / Right 45%) -->
-        <LinearLayout
+        <!-- Main Workspace Container: 4-Quadrant Console OR 2x2 QUAD Watch Grid -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_weight="1">
+
+        <!-- 4-Quadrant Bloomberg Launchpad Console (Left 55% / Right 45%) -->
+        <LinearLayout
+            android:id="@+id/mainFourPanelGrid"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
             android:orientation="horizontal">
 
             <!-- LEFT COLUMN (55%): 1) WEI (62%) + 3) FX/MACRO (38%) -->
@@ -1194,6 +1200,411 @@
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
+        <!-- 2x2 QUAD Watch Grid (Right-Angle Crosshair 1px #2F3336, 0 Nested Cards) -->
+        <LinearLayout
+            android:id="@+id/quadGridContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/kt_canvas"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="horizontal">
+                <LinearLayout
+                    android:id="@+id/quadCell0"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@color/kt_panel"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="26dp"
+                        android:background="@color/kt_canvas"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp">
+
+                        <TextView
+                            android:id="@+id/tvQuadName0"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="monospace"
+                            android:maxLines="1"
+                            android:text="--"
+                            android:textColor="@color/kt_text_primary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvQuadSymbol0"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:paddingStart="6dp"
+                            android:text=""
+                            android:textColor="@color/kt_text_secondary"
+                            android:textSize="10.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvQuadSession0"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:paddingStart="6dp"
+                            android:text=""
+                            android:textColor="@color/kt_amber"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <TextView
+                            android:id="@+id/tvQuadPrice0"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:paddingEnd="8dp"
+                            android:text="--"
+                            android:textColor="@color/kt_text_primary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvQuadChange0"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="0.00%"
+                            android:textColor="@color/kt_flat"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1px"
+                        android:background="@color/kt_divider" />
+
+                    <com.kterminal.app.CandleChartView
+                        android:id="@+id/quadChart0"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:background="@color/kt_panel" />
+                </LinearLayout>
+                <View
+                    android:layout_width="1px"
+                    android:layout_height="match_parent"
+                    android:background="@color/kt_divider" />
+                <LinearLayout
+                    android:id="@+id/quadCell1"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@color/kt_panel"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="26dp"
+                        android:background="@color/kt_canvas"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp">
+
+                        <TextView
+                            android:id="@+id/tvQuadName1"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="monospace"
+                            android:maxLines="1"
+                            android:text="--"
+                            android:textColor="@color/kt_text_primary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvQuadSymbol1"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:paddingStart="6dp"
+                            android:text=""
+                            android:textColor="@color/kt_text_secondary"
+                            android:textSize="10.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvQuadSession1"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:paddingStart="6dp"
+                            android:text=""
+                            android:textColor="@color/kt_amber"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <TextView
+                            android:id="@+id/tvQuadPrice1"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:paddingEnd="8dp"
+                            android:text="--"
+                            android:textColor="@color/kt_text_primary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvQuadChange1"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="0.00%"
+                            android:textColor="@color/kt_flat"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1px"
+                        android:background="@color/kt_divider" />
+
+                    <com.kterminal.app.CandleChartView
+                        android:id="@+id/quadChart1"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:background="@color/kt_panel" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1px"
+                android:background="@color/kt_divider" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="horizontal">
+                <LinearLayout
+                    android:id="@+id/quadCell2"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@color/kt_panel"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="26dp"
+                        android:background="@color/kt_canvas"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp">
+
+                        <TextView
+                            android:id="@+id/tvQuadName2"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="monospace"
+                            android:maxLines="1"
+                            android:text="--"
+                            android:textColor="@color/kt_text_primary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvQuadSymbol2"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:paddingStart="6dp"
+                            android:text=""
+                            android:textColor="@color/kt_text_secondary"
+                            android:textSize="10.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvQuadSession2"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:paddingStart="6dp"
+                            android:text=""
+                            android:textColor="@color/kt_amber"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <TextView
+                            android:id="@+id/tvQuadPrice2"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:paddingEnd="8dp"
+                            android:text="--"
+                            android:textColor="@color/kt_text_primary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvQuadChange2"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="0.00%"
+                            android:textColor="@color/kt_flat"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1px"
+                        android:background="@color/kt_divider" />
+
+                    <com.kterminal.app.CandleChartView
+                        android:id="@+id/quadChart2"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:background="@color/kt_panel" />
+                </LinearLayout>
+                <View
+                    android:layout_width="1px"
+                    android:layout_height="match_parent"
+                    android:background="@color/kt_divider" />
+                <LinearLayout
+                    android:id="@+id/quadCell3"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@color/kt_panel"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="26dp"
+                        android:background="@color/kt_canvas"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp">
+
+                        <TextView
+                            android:id="@+id/tvQuadName3"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="monospace"
+                            android:maxLines="1"
+                            android:text="--"
+                            android:textColor="@color/kt_text_primary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvQuadSymbol3"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:paddingStart="6dp"
+                            android:text=""
+                            android:textColor="@color/kt_text_secondary"
+                            android:textSize="10.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvQuadSession3"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:paddingStart="6dp"
+                            android:text=""
+                            android:textColor="@color/kt_amber"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <TextView
+                            android:id="@+id/tvQuadPrice3"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:paddingEnd="8dp"
+                            android:text="--"
+                            android:textColor="@color/kt_text_primary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvQuadChange3"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="0.00%"
+                            android:textColor="@color/kt_flat"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1px"
+                        android:background="@color/kt_divider" />
+
+                    <com.kterminal.app.CandleChartView
+                        android:id="@+id/quadChart3"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:background="@color/kt_panel" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+        </FrameLayout>
 
         <View
             android:layout_width="match_parent"
@@ -1236,7 +1647,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
-                android:text="K-TERMINAL v1.0.1 | --:--:-- KST"
+                android:text="K-TERMINAL v1.1 | --:--:-- KST"
                 android:textColor="@color/kt_text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -1292,7 +1703,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:fontFamily="monospace"
-                    android:text="K-TERMINAL v1.0.1 빠른 시작 (3줄 가이드)"
+                    android:text="K-TERMINAL v1.1 빠른 시작 (3줄 가이드)"
                     android:textColor="@color/kt_amber"
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
@@ -1490,11 +1901,12 @@
                     android:id="@+id/btnHelpCmdTslaGp"
                     android:layout_width="124dp"
                     android:layout_height="36dp"
-                    android:background="@drawable/bg_fn_key_off"
+                    android:background="@drawable/bg_help_chip_bar"
+                    android:paddingStart="10dp"
                     android:clickable="true"
                     android:focusable="true"
                     android:fontFamily="monospace"
-                    android:gravity="center"
+                    android:gravity="center_vertical|start"
                     android:text="TSLA GP"
                     android:textColor="@color/kt_amber"
                     android:textSize="12sp"
@@ -1528,11 +1940,12 @@
                     android:id="@+id/btnHelpCmdSamsung"
                     android:layout_width="124dp"
                     android:layout_height="36dp"
-                    android:background="@drawable/bg_fn_key_off"
+                    android:background="@drawable/bg_help_chip_bar"
+                    android:paddingStart="10dp"
                     android:clickable="true"
                     android:focusable="true"
                     android:fontFamily="monospace"
-                    android:gravity="center"
+                    android:gravity="center_vertical|start"
                     android:text="삼성전자"
                     android:textColor="@color/kt_amber"
                     android:textSize="12sp"
@@ -1566,11 +1979,12 @@
                     android:id="@+id/btnHelpCmdRv"
                     android:layout_width="124dp"
                     android:layout_height="36dp"
-                    android:background="@drawable/bg_fn_key_off"
+                    android:background="@drawable/bg_help_chip_bar"
+                    android:paddingStart="10dp"
                     android:clickable="true"
                     android:focusable="true"
                     android:fontFamily="monospace"
-                    android:gravity="center"
+                    android:gravity="center_vertical|start"
                     android:text="RV"
                     android:textColor="@color/kt_amber"
                     android:textSize="12sp"
@@ -1604,11 +2018,12 @@
                     android:id="@+id/btnHelpCmdEco"
                     android:layout_width="124dp"
                     android:layout_height="36dp"
-                    android:background="@drawable/bg_fn_key_off"
+                    android:background="@drawable/bg_help_chip_bar"
+                    android:paddingStart="10dp"
                     android:clickable="true"
                     android:focusable="true"
                     android:fontFamily="monospace"
-                    android:gravity="center"
+                    android:gravity="center_vertical|start"
                     android:text="ECO"
                     android:textColor="@color/kt_amber"
                     android:textSize="12sp"
@@ -1642,11 +2057,12 @@
                     android:id="@+id/btnHelpCmdAlrt"
                     android:layout_width="124dp"
                     android:layout_height="36dp"
-                    android:background="@drawable/bg_fn_key_off"
+                    android:background="@drawable/bg_help_chip_bar"
+                    android:paddingStart="10dp"
                     android:clickable="true"
                     android:focusable="true"
                     android:fontFamily="monospace"
-                    android:gravity="center"
+                    android:gravity="center_vertical|start"
                     android:text="ALRT"
                     android:textColor="@color/kt_amber"
                     android:textSize="12sp"
@@ -1658,6 +2074,45 @@
                     android:layout_weight="1"
                     android:paddingStart="16dp"
                     android:text="현재 종목 목표가·급변율(±3%/±5%) 로컬 경보 설정"
+                    android:textColor="@color/kt_text_body"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1px"
+                android:background="@color/kt_divider" />
+
+            <!-- Row 6: QUAD -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
+
+                <TextView
+                    android:id="@+id/btnHelpCmdQuad"
+                    android:layout_width="124dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_help_chip_bar"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="monospace"
+                    android:gravity="center_vertical|start"
+                    android:paddingStart="10dp"
+                    android:text="QUAD"
+                    android:textColor="@color/kt_amber"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:paddingStart="16dp"
+                    android:text="2×2 관전 차트 전환 — 고정 관심종목 4개 미니 캔들 동시 관전"
                     android:textColor="@color/kt_text_body"
                     android:textSize="12.5sp" />
             </LinearLayout>

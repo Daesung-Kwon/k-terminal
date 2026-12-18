@@ -96,8 +96,22 @@ class MainActivity : AppCompatActivity() {
         val divider: View,
         val tvDday: TextView,
         val tvDate: TextView,
+        val tvTag: TextView,
         val tvTitle: TextView,
-        val tvImp: TextView
+        val tvImp: TextView,
+        var boundSymbol: String? = null
+    )
+
+    private class QuadCellHolder(
+        val cell: LinearLayout,
+        val tvName: TextView,
+        val tvSymbol: TextView,
+        val tvSession: TextView,
+        val tvPrice: TextView,
+        val tvChange: TextView,
+        val chart: CandleChartView,
+        var boundSymbol: String = "",
+        var boundNameKo: String = ""
     )
 
     private class NewsRowHolder(
@@ -129,7 +143,13 @@ class MainActivity : AppCompatActivity() {
     private var colorUp = 0
 
     private val fxCellHolders = ArrayList<FxCellHolder>(10)
-    private val ecoRowHolders = ArrayList<EcoRowHolder>(6)
+    private val ecoRowHolders = ArrayList<EcoRowHolder>(8)
+    private val quadCellHolders = ArrayList<QuadCellHolder>(4)
+    private val quadCandleCache = HashMap<String, ParsedDetailData>(4)
+    private var quadModeOn = false
+    private var lastQuadFetchMs = 0L
+    private lateinit var mainFourPanelGrid: LinearLayout
+    private lateinit var quadGridContainer: LinearLayout
     private var ecoEmptyView: TextView? = null
     private val newsRowHolders = ArrayList<NewsRowHolder>(6)
     private var newsEmptyView: TextView? = null
@@ -324,6 +344,10 @@ class MainActivity : AppCompatActivity() {
         colorPrimary = ContextCompat.getColor(this, R.color.kt_text_primary)
         colorSecondary = ContextCompat.getColor(this, R.color.kt_text_secondary)
         colorUp = ContextCompat.getColor(this, R.color.kt_up)
+
+        mainFourPanelGrid = findViewById(R.id.mainFourPanelGrid)
+        quadGridContainer = findViewById(R.id.quadGridContainer)
+        initQuadCellHolders()
 
         initFxMatrixPool()
         initEcoCalendarPool()
@@ -558,6 +582,11 @@ class MainActivity : AppCompatActivity() {
                 openAlertDialogForSelected()
                 return
             }
+            "QUAD", "2X2", "관전", "쿼드" -> {
+                etCommand.setText("")
+                toggleQuadMode()
+                return
+            }
             "HELP", "?", "도움말" -> {
                 etCommand.setText("")
                 showHelpModal()
@@ -606,21 +635,40 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupFunctionKeys() {
-        btnF1Wei.setOnClickListener { setWeiMode(WeiMode.ALL) }
-        btnF2Us.setOnClickListener { setWeiMode(WeiMode.US) }
-        btnF3Kr.setOnClickListener { setWeiMode(WeiMode.KR) }
+        btnF1Wei.setOnClickListener {
+            if (quadModeOn) setQuadMode(false)
+            setWeiMode(WeiMode.ALL)
+        }
+        btnF2Us.setOnClickListener {
+            if (quadModeOn) setQuadMode(false)
+            setWeiMode(WeiMode.US)
+        }
+        btnF3Kr.setOnClickListener {
+            if (quadModeOn) setQuadMode(false)
+            setWeiMode(WeiMode.KR)
+        }
         btnF4Fx.setOnClickListener {
+            if (quadModeOn) setQuadMode(false)
             setWeiMode(WeiMode.FX)
             macroQuotes.firstOrNull()?.let { selectSymbol(it.symbol, it.nameKo) }
         }
         btnF5Gp.setOnClickListener { openDetail(selectedSymbol, selectedNameKo) }
+        btnF5Gp.setOnLongClickListener {
+            toggleQuadMode()
+            true
+        }
         btnF6Des.setOnClickListener { openDetail(selectedSymbol, selectedNameKo) }
         btnFnPin.setOnClickListener {
+            toggleQuadMode()
+        }
+        btnFnPin.setOnLongClickListener {
             if (selectedSymbol.isNotEmpty()) {
                 WatchlistStore.toggle(this, selectedSymbol)
                 weiAdapter.notifyDataSetChanged()
                 updateFnPinButton()
+                if (quadModeOn) refreshQuadGrid(forceFetch = true)
             }
+            true
         }
     }
 
@@ -652,15 +700,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateFnPinButton() {
-        val pinned = selectedSymbol.isNotEmpty() && WatchlistStore.isPinned(this, selectedSymbol)
-        btnFnPin.text = if (pinned) "★ 고정됨" else "☆ 관심고정"
-        btnFnPin.setBackgroundResource(if (pinned) R.drawable.bg_fn_key_on else R.drawable.bg_fn_key_off)
-        btnFnPin.setTextColor(
-            ContextCompat.getColor(
-                this,
-                if (pinned) R.color.kt_amber else R.color.kt_text_body
-            )
-        )
+        if (quadModeOn) {
+            btnFnPin.text = "2×2 관전"
+            btnFnPin.setBackgroundResource(R.drawable.bg_fn_key_on)
+            btnFnPin.setTextColor(colorAmber)
+        } else {
+            btnFnPin.text = "★ 고정됨"
+            btnFnPin.setBackgroundResource(R.drawable.bg_fn_key_off)
+            btnFnPin.setTextColor(colorBody)
+        }
     }
 
     private fun setupGpPanel() {
@@ -890,7 +938,10 @@ class MainActivity : AppCompatActivity() {
                 (if (usdKrwRate > 0.0) " | KRW " + Formatters.formatPrice(usdKrwRate, "KRW") else "") +
                 " | " + total + "/29 LIVE | RAM " + ramMb + "MB"
         }
-        tvUpdatedAt.text = "K-TERMINAL v1.0.1 | " + timeFmt.format(Date()) + " KST"
+        if (quadModeOn) {
+            refreshQuadGrid(forceFetch = (System.currentTimeMillis() - lastQuadFetchMs) >= 60_000L)
+        }
+        tvUpdatedAt.text = "K-TERMINAL v1.1 | " + timeFmt.format(Date()) + " KST"
     }
 
     private fun renderWeiList() {
@@ -1481,6 +1532,9 @@ class MainActivity : AppCompatActivity() {
         } else if (intent.getBooleanExtra("extra_skip_quick_card", false)) {
             quickCardOverlay.visibility = View.GONE
         }
+        if (intent.getBooleanExtra("extra_quad_mode", false)) {
+            setQuadMode(true)
+        }
         if (intent.getBooleanExtra("extra_open_detail", false)) {
             mainHandler.postDelayed({
                 if (!isFinishing && !isDestroyed) {
@@ -1515,6 +1569,9 @@ class MainActivity : AppCompatActivity() {
         allQuotesBySymbol[selectedSymbol.uppercase(Locale.US)]?.let { q ->
             tvGpPrice.text = Formatters.formatPriceDisplay(q.price, q.currency, krwModeOn, usdKrwRate)
             tvGpChange.text = Formatters.formatChangeFullDisplay(q.change, q.changePct, q.currency, krwModeOn, usdKrwRate)
+        }
+        if (quadModeOn) {
+            updateQuadHeadersInPlace()
         }
     }
 
@@ -1637,7 +1694,7 @@ class MainActivity : AppCompatActivity() {
         val monoBold = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
 
         val emptyTv = TextView(this).apply {
-            text = "거시 일정 없음"
+            text = "거시·실적 일정 없음"
             typeface = Typeface.MONOSPACE
             textSize = 11f
             setTextColor(colorSecondary)
@@ -1647,11 +1704,11 @@ class MainActivity : AppCompatActivity() {
         ecoEmptyView = emptyTv
         ecoCalendarContainer.addView(emptyTv)
 
-        for (i in 0 until 6) {
+        for (i in 0 until 8) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setPadding(dp(8), dp(5), dp(8), dp(5))
                 visibility = View.GONE
             }
             val tvDday = TextView(this).apply {
@@ -1662,7 +1719,12 @@ class MainActivity : AppCompatActivity() {
                 typeface = Typeface.MONOSPACE
                 textSize = 11f
                 setTextColor(colorSecondary)
-                setPadding(dp(6), 0, dp(6), 0)
+                setPadding(dp(4), 0, dp(5), 0)
+            }
+            val tvTag = TextView(this).apply {
+                typeface = monoBold
+                textSize = 10.5f
+                setPadding(0, 0, dp(5), 0)
             }
             val tvTitle = TextView(this).apply {
                 typeface = monoBold
@@ -1674,9 +1736,11 @@ class MainActivity : AppCompatActivity() {
             val tvImp = TextView(this).apply {
                 typeface = monoBold
                 textSize = 10.5f
+                setPadding(dp(6), 0, 0, 0)
             }
-            row.addView(tvDday, LinearLayout.LayoutParams(dp(46), LinearLayout.LayoutParams.WRAP_CONTENT))
+            row.addView(tvDday, LinearLayout.LayoutParams(dp(42), LinearLayout.LayoutParams.WRAP_CONTENT))
             row.addView(tvDate, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            row.addView(tvTag, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             row.addView(tvTitle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(tvImp, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             ecoCalendarContainer.addView(row)
@@ -1689,17 +1753,40 @@ class MainActivity : AppCompatActivity() {
                 div,
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
             )
-            ecoRowHolders.add(EcoRowHolder(row, div, tvDday, tvDate, tvTitle, tvImp))
+            val holder = EcoRowHolder(row, div, tvDday, tvDate, tvTag, tvTitle, tvImp)
+            row.setOnClickListener {
+                val sym = holder.boundSymbol
+                if (!sym.isNullOrEmpty()) {
+                    val q = allQuotesBySymbol[sym.uppercase(Locale.US)]
+                    val nameKo = q?.nameKo ?: sym
+                    selectSymbol(sym, nameKo)
+                }
+            }
+            ecoRowHolders.add(holder)
         }
     }
 
     private fun renderEcoCalendar() {
         if (ecoRowHolders.isEmpty()) initEcoCalendarPool()
-        val key = ecoEventsList.take(6).joinToString("|") { it.date + it.dDayLabel }
-        if (key == lastEcoRenderedKey && ecoEventsList.isNotEmpty()) return
+        val pinnedSet = WatchlistStore.getPinned(this).map { it.uppercase(Locale.US) }.toSet()
+        val sorted = ecoEventsList.sortedWith(
+            compareBy<EcoEventUi>(
+                { it.dDay },
+                {
+                    val sym = it.symbol?.uppercase(Locale.US)
+                    if (it.category == "EARNINGS" && sym != null && sym in pinnedSet) 0 else 1
+                },
+                { if (it.category == "EARNINGS") 0 else 1 },
+                { it.date }
+            )
+        )
+        val key = sorted.take(ecoRowHolders.size).joinToString("|") {
+            it.date + it.dDayLabel + it.category + (it.symbol ?: "")
+        }
+        if (key == lastEcoRenderedKey && sorted.isNotEmpty()) return
         lastEcoRenderedKey = key
 
-        if (ecoEventsList.isEmpty()) {
+        if (sorted.isEmpty()) {
             ecoEmptyView?.visibility = View.VISIBLE
             for (h in ecoRowHolders) {
                 h.row.visibility = View.GONE
@@ -1709,14 +1796,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         ecoEmptyView?.visibility = View.GONE
-        val count = ecoEventsList.size.coerceAtMost(ecoRowHolders.size)
+        val count = sorted.size.coerceAtMost(ecoRowHolders.size)
         for (i in 0 until ecoRowHolders.size) {
             val h = ecoRowHolders[i]
             if (i < count) {
-                val ev = ecoEventsList[i]
+                val ev = sorted[i]
+                val isEarnings = ev.category.equals("EARNINGS", ignoreCase = true)
                 h.tvDday.text = ev.dDayLabel
                 h.tvDday.setTextColor(if (ev.dDay <= 7L || ev.importance == "최상") colorAmber else colorBody)
                 h.tvDate.text = "| " + ev.mmDd + " |"
+                h.tvTag.text = if (isEarnings) "[실적]" else "[거시]"
+                h.tvTag.setTextColor(if (isEarnings) colorAmber else colorSecondary)
                 h.tvTitle.text = ev.titleKo
                 h.tvImp.text = ev.importance
                 h.tvImp.setTextColor(
@@ -1726,11 +1816,158 @@ class MainActivity : AppCompatActivity() {
                         else -> colorSecondary
                     }
                 )
+                h.boundSymbol = if (isEarnings) ev.symbol else null
+                h.row.isClickable = isEarnings && !ev.symbol.isNullOrEmpty()
                 h.row.visibility = View.VISIBLE
-                h.divider.visibility = View.VISIBLE
+                h.divider.visibility = if (i < count - 1) View.VISIBLE else View.GONE
             } else {
+                h.boundSymbol = null
+                h.row.isClickable = false
                 h.row.visibility = View.GONE
                 h.divider.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun initQuadCellHolders() {
+        if (quadCellHolders.isNotEmpty()) return
+        val cellIds = intArrayOf(R.id.quadCell0, R.id.quadCell1, R.id.quadCell2, R.id.quadCell3)
+        val nameIds = intArrayOf(R.id.tvQuadName0, R.id.tvQuadName1, R.id.tvQuadName2, R.id.tvQuadName3)
+        val symIds = intArrayOf(R.id.tvQuadSymbol0, R.id.tvQuadSymbol1, R.id.tvQuadSymbol2, R.id.tvQuadSymbol3)
+        val sessIds = intArrayOf(R.id.tvQuadSession0, R.id.tvQuadSession1, R.id.tvQuadSession2, R.id.tvQuadSession3)
+        val priceIds = intArrayOf(R.id.tvQuadPrice0, R.id.tvQuadPrice1, R.id.tvQuadPrice2, R.id.tvQuadPrice3)
+        val chgIds = intArrayOf(R.id.tvQuadChange0, R.id.tvQuadChange1, R.id.tvQuadChange2, R.id.tvQuadChange3)
+        val chartIds = intArrayOf(R.id.quadChart0, R.id.quadChart1, R.id.quadChart2, R.id.quadChart3)
+
+        for (i in 0 until 4) {
+            val holder = QuadCellHolder(
+                cell = findViewById(cellIds[i]),
+                tvName = findViewById(nameIds[i]),
+                tvSymbol = findViewById(symIds[i]),
+                tvSession = findViewById(sessIds[i]),
+                tvPrice = findViewById(priceIds[i]),
+                tvChange = findViewById(chgIds[i]),
+                chart = findViewById(chartIds[i])
+            )
+            holder.cell.setOnClickListener {
+                if (holder.boundSymbol.isNotEmpty()) {
+                    openDetail(holder.boundSymbol, holder.boundNameKo)
+                }
+            }
+            quadCellHolders.add(holder)
+        }
+    }
+
+    private fun toggleQuadMode() {
+        setQuadMode(!quadModeOn)
+    }
+
+    private fun setQuadMode(enabled: Boolean) {
+        quadModeOn = enabled
+        mainFourPanelGrid.visibility = if (enabled) View.GONE else View.VISIBLE
+        quadGridContainer.visibility = if (enabled) View.VISIBLE else View.GONE
+        updateFnPinButton()
+        if (enabled) {
+            refreshQuadGrid(forceFetch = true)
+        }
+    }
+
+    private fun resolveQuadSymbols(): List<String> {
+        val fallback = listOf("TSLA", "NVDA", "005930.KS", "KRW-BTC")
+        val pinned = WatchlistStore.getPinned(this)
+        val out = ArrayList<String>(4)
+        for (s in pinned) {
+            if (out.size >= 4) break
+            if (out.none { it.equals(s, ignoreCase = true) }) out.add(s)
+        }
+        for (s in fallback) {
+            if (out.size >= 4) break
+            if (out.none { it.equals(s, ignoreCase = true) }) out.add(s)
+        }
+        return out
+    }
+
+    private fun updateQuadHeadersInPlace(): List<String> {
+        val symbols = resolveQuadSymbols()
+        for (i in 0 until 4) {
+            val h = quadCellHolders[i]
+            val sym = symbols[i]
+            val q = allQuotesBySymbol[sym.uppercase(Locale.US)]
+            val nameKo = q?.nameKo ?: sym
+            h.boundSymbol = sym
+            h.boundNameKo = nameKo
+            h.tvName.text = nameKo
+            h.tvSymbol.text = sym
+            val sess = q?.session
+            if (!sess.isNullOrEmpty()) {
+                h.tvSession.text = sess
+                h.tvSession.visibility = View.VISIBLE
+            } else {
+                h.tvSession.visibility = View.GONE
+            }
+            if (q != null) {
+                h.tvPrice.text = Formatters.formatPriceDisplay(q.price, q.currency, krwModeOn, usdKrwRate)
+                h.tvChange.text = Formatters.formatChangePct(q.changePct)
+                h.tvChange.setTextColor(Formatters.changeColor(this, q.changePct))
+            } else {
+                h.tvPrice.text = "--"
+                h.tvChange.text = "0.00%"
+                h.tvChange.setTextColor(colorSecondary)
+            }
+        }
+        return symbols
+    }
+
+    private fun refreshQuadGrid(forceFetch: Boolean) {
+        val symbols = updateQuadHeadersInPlace()
+        val symSet = symbols.map { it.uppercase(Locale.US) }.toSet()
+        quadCandleCache.keys.retainAll(symSet)
+
+        for (i in 0 until 4) {
+            val sym = symbols[i]
+            val cached = quadCandleCache[sym.uppercase(Locale.US)]
+            if (cached != null && cached.opens != null && cached.closes != null && cached.closes.isNotEmpty()) {
+                quadCellHolders[i].chart.setCandles(
+                    cached.opens,
+                    cached.highs!!,
+                    cached.lows!!,
+                    cached.closes,
+                    cached.vols!!,
+                    cached.prevClose,
+                    cached.currency
+                )
+            }
+        }
+
+        if (!forceFetch && symbols.all { quadCandleCache.containsKey(it.uppercase(Locale.US)) }) {
+            return
+        }
+        lastQuadFetchMs = System.currentTimeMillis()
+        ioExecutor.execute {
+            for (i in 0 until 4) {
+                if (!quadModeOn || isFinishing || isDestroyed) break
+                val sym = symbols[i]
+                val raw = CoreBridge.fetchDetailJson(sym, "1M")
+                val parsed = parseGpDetailJsonBg(raw)
+                if (parsed.ok && parsed.opens != null && parsed.closes != null && parsed.closes.isNotEmpty()) {
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed) return@post
+                        quadCandleCache[sym.uppercase(Locale.US)] = parsed
+                        if (quadModeOn && i < quadCellHolders.size &&
+                            quadCellHolders[i].boundSymbol.equals(sym, ignoreCase = true)
+                        ) {
+                            quadCellHolders[i].chart.setCandles(
+                                parsed.opens,
+                                parsed.highs!!,
+                                parsed.lows!!,
+                                parsed.closes,
+                                parsed.vols!!,
+                                parsed.prevClose,
+                                parsed.currency
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1755,6 +1992,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnHelpCmdRv).setOnClickListener { runHelpCmd("RV") }
         findViewById<TextView>(R.id.btnHelpCmdEco).setOnClickListener { runHelpCmd("ECO") }
         findViewById<TextView>(R.id.btnHelpCmdAlrt).setOnClickListener { runHelpCmd("ALRT") }
+        findViewById<TextView>(R.id.btnHelpCmdQuad).setOnClickListener { runHelpCmd("QUAD") }
 
         btnQuickStart.setOnClickListener {
             if (cbQuickDontShow.isChecked) {
@@ -1883,7 +2121,9 @@ class MainActivity : AppCompatActivity() {
                     titleKo = o.optString("title_ko", ""),
                     importance = o.optString("importance", ""),
                     dDay = o.optLong("d_day", 0L),
-                    dDayLabel = o.optString("d_day_label", "")
+                    dDayLabel = o.optString("d_day_label", ""),
+                    category = o.optString("category", "MACRO"),
+                    symbol = o.optString("symbol", "").ifBlank { null }
                 )
             )
         }
