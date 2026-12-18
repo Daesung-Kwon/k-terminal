@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.KTerminal" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/kt_canvas</item>
+        <item name="android:statusBarColor">@color/kt_canvas</item>
+        <item name="android:navigationBarColor">@color/kt_canvas</item>
+        <item name="android:textColor">@color/kt_text_body</item>
+        <item name="colorPrimary">@color/kt_surface</item>
+        <item name="colorPrimaryDark">@color/kt_canvas</item>
+        <item name="colorAccent">@color/kt_text_body</item>
+    </style>
+</resources>

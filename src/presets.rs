@@ -1,0 +1,152 @@
+use crate::models::{BoardKind, SourceKind, SymbolEntry};
+
+// US Board (10)
+pub const US_BOARD: &[SymbolEntry] = &[
+    SymbolEntry { symbol: "TSLA", name_ko: "테슬라", chosung: "ㅌㅅㄹ", board: BoardKind::Us, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "NVDA", name_ko: "엔비디아", chosung: "ㄴㅂㄷㅇ", board: BoardKind::Us, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "AAPL", name_ko: "애플", chosung: "ㅇㅍ", board: BoardKind::Us, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "MSFT", name_ko: "마이크로소프트", chosung: "ㅁㅇㅋㄹㅅㅍㅌ", board: BoardKind::Us, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "PLTR", name_ko: "팔란티어", chosung: "ㅍㄹㅌㅇ", board: BoardKind::Us, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "AMZN", name_ko: "아마존", chosung: "ㅇㅁㅈ", board: BoardKind::Us, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "META", name_ko: "메타", chosung: "ㅁㅌ", board: BoardKind::Us, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "GOOGL", name_ko: "알파벳", chosung: "ㅇㅍㅂ", board: BoardKind::Us, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "QQQ", name_ko: "나스닥100 ETF", chosung: "ㄴㅅㄷ", board: BoardKind::Us, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "SPY", name_ko: "S&P500 ETF", chosung: "", board: BoardKind::Us, source: SourceKind::Yahoo },
+];
+
+// KR Board (9)
+pub const KR_BOARD: &[SymbolEntry] = &[
+    SymbolEntry { symbol: "^KS11", name_ko: "코스피", chosung: "ㅋㅅㅍ", board: BoardKind::Kr, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "^KQ11", name_ko: "코스닥", chosung: "ㅋㅅㄷ", board: BoardKind::Kr, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "005930.KS", name_ko: "삼성전자", chosung: "ㅅㅅㅈㅈ", board: BoardKind::Kr, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "000660.KS", name_ko: "SK하이닉스", chosung: "ㅎㅇㄴㅅ", board: BoardKind::Kr, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "005380.KS", name_ko: "현대차", chosung: "ㅎㄷㅊ", board: BoardKind::Kr, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "035420.KS", name_ko: "NAVER", chosung: "ㄴㅇㅂ", board: BoardKind::Kr, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "035720.KS", name_ko: "카카오", chosung: "ㅋㅋㅇ", board: BoardKind::Kr, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "373220.KS", name_ko: "LG에너지솔루션", chosung: "LGㅇㄴㅈㅅㄹㅅ", board: BoardKind::Kr, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "068270.KS", name_ko: "셀트리온", chosung: "ㅅㄹㅌㄹㅇ", board: BoardKind::Kr, source: SourceKind::Yahoo },
+];
+
+// Macro / Crypto Board (10)
+pub const MACRO_CRYPTO_BOARD: &[SymbolEntry] = &[
+    SymbolEntry { symbol: "KRW=X", name_ko: "원/달러", chosung: "ㅇㄷㄹㅎㅇ", board: BoardKind::MacroCrypto, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "JPY=X", name_ko: "달러/엔", chosung: "ㄷㄹㅇㅎㅇ", board: BoardKind::MacroCrypto, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "^TNX", name_ko: "미10년물", chosung: "ㅁㄴㅁㄱㄹ", board: BoardKind::MacroCrypto, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "DX-Y.NYB", name_ko: "달러인덱스", chosung: "ㄷㄹㅇㄷㅅ", board: BoardKind::MacroCrypto, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "^VIX", name_ko: "VIX 공포지수", chosung: "ㄱㅍㅈㅅ", board: BoardKind::MacroCrypto, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "GC=F", name_ko: "금", chosung: "ㄱㅅㅁ", board: BoardKind::MacroCrypto, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "CL=F", name_ko: "WTI", chosung: "ㅇㄱ", board: BoardKind::MacroCrypto, source: SourceKind::Yahoo },
+    SymbolEntry { symbol: "KRW-BTC", name_ko: "비트코인", chosung: "ㅂㅌㅋㅇ", board: BoardKind::MacroCrypto, source: SourceKind::Upbit },
+    SymbolEntry { symbol: "KRW-ETH", name_ko: "이더리움", chosung: "ㅇㄷㄹㅇ", board: BoardKind::MacroCrypto, source: SourceKind::Upbit },
+    SymbolEntry { symbol: "KRW-SOL", name_ko: "솔라나", chosung: "ㅅㄹㄴ", board: BoardKind::MacroCrypto, source: SourceKind::Upbit },
+];
+
+pub fn board_entries(board: BoardKind) -> &'static [SymbolEntry] {
+    match board {
+        BoardKind::Us => US_BOARD,
+        BoardKind::Kr => KR_BOARD,
+        BoardKind::MacroCrypto => MACRO_CRYPTO_BOARD,
+    }
+}
+
+pub fn all_presets() -> Vec<&'static SymbolEntry> {
+    let mut v = Vec::with_capacity(29);
+    for item in US_BOARD.iter() {
+        v.push(item);
+    }
+    for item in KR_BOARD.iter() {
+        v.push(item);
+    }
+    for item in MACRO_CRYPTO_BOARD.iter() {
+        v.push(item);
+    }
+    v
+}
+
+pub fn find_preset(symbol: &str) -> Option<&'static SymbolEntry> {
+    all_presets()
+        .into_iter()
+        .find(|e| e.symbol.eq_ignore_ascii_case(symbol))
+}
+
+// Metric guides (without redundant code prefix)
+pub const GUIDE_PER: &str = "주가를 주당순이익으로 나눈 값, 낮을수록 이익 대비 저평가";
+pub const GUIDE_PBR: &str = "시가총액을 자기자본으로 나눈 값, 1 미만이면 자산 대비 저평가";
+pub const GUIDE_EPS: &str = "기업이 주식 1주당 벌어들인 순이익, 높을수록 수익성 우수";
+pub const GUIDE_MCAP: &str = "현재 주가에 전체 발행 주식 수를 곱한 기업의 시장 규모";
+pub const GUIDE_52W: &str = "최근 52주 최저가와 최고가 사이에서 현재 주가의 위치";
+pub const GUIDE_VOL: &str = "당일 체결된 거래 수량, 시장 참여도와 유동성을 반영";
+pub const GUIDE_PREV: &str = "직전 거래일 정규장 마감 종가, 등락률 산출 기준 가격";
+pub const GUIDE_CHG: &str = "직전 거래일 종가 대비 현재가의 변동 금액과 등락률";
+
+pub fn metric_guide(code: &str) -> Option<&'static str> {
+    let c = code.to_ascii_uppercase();
+    match c.as_str() {
+        "PER" => Some(GUIDE_PER),
+        "PBR" => Some(GUIDE_PBR),
+        "EPS" => Some(GUIDE_EPS),
+        "MCAP" => Some(GUIDE_MCAP),
+        "52W" => Some(GUIDE_52W),
+        "VOL" => Some(GUIDE_VOL),
+        "PREV" => Some(GUIDE_PREV),
+        "CHG" => Some(GUIDE_CHG),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_us_board_count() {
+        assert_eq!(US_BOARD.len(), 10);
+    }
+
+    #[test]
+    fn test_kr_board_count() {
+        assert_eq!(KR_BOARD.len(), 9);
+    }
+
+    #[test]
+    fn test_macro_crypto_board_count() {
+        assert_eq!(MACRO_CRYPTO_BOARD.len(), 10);
+    }
+
+    #[test]
+    fn test_all_presets_total() {
+        let all = all_presets();
+        assert_eq!(all.len(), 29);
+    }
+
+    #[test]
+    fn test_krw_btc_and_sol_source_upbit() {
+        let btc = find_preset("KRW-BTC").expect("KRW-BTC should exist");
+        assert_eq!(btc.source, SourceKind::Upbit);
+        let sol = find_preset("KRW-SOL").expect("KRW-SOL should exist");
+        assert_eq!(sol.source, SourceKind::Upbit);
+    }
+
+    #[test]
+    fn test_metric_guide_no_duplicate_prefix() {
+        let per = metric_guide("per").expect("PER guide should exist");
+        assert!(!per.starts_with("PER:"));
+        assert!(metric_guide("EPS").is_some());
+        assert!(metric_guide("PREV").is_some());
+        assert!(metric_guide("CHG").is_some());
+    }
+
+    #[test]
+    fn test_find_preset_case_insensitive() {
+        assert!(find_preset("tsla").is_some());
+        assert!(find_preset("TSLA").is_some());
+        assert!(find_preset("TsLa").is_some());
+    }
+
+    #[test]
+    fn test_board_entries_counts() {
+        assert_eq!(board_entries(BoardKind::Us).len(), 10);
+        assert_eq!(board_entries(BoardKind::Kr).len(), 9);
+        assert_eq!(board_entries(BoardKind::MacroCrypto).len(), 10);
+    }
+}

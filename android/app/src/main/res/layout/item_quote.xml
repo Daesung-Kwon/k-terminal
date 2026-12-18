@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/quoteRowRoot"
+    android:layout_width="match_parent"
+    android:layout_height="31dp"
+    android:background="@color/kt_panel"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <View
+        android:id="@+id/vSelectedBar"
+        android:layout_width="3dp"
+        android:layout_height="match_parent"
+        android:background="@android:color/transparent" />
+
+    <TextView
+        android:id="@+id/tvPinIcon"
+        android:layout_width="22dp"
+        android:layout_height="match_parent"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:text="☆"
+        android:textColor="@color/kt_text_secondary"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tvSymbol"
+        android:layout_width="76dp"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="monospace"
+        android:maxLines="1"
+        android:textColor="@color/kt_text_primary"
+        android:textSize="11.5sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvNameKo"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingEnd="4dp"
+        android:textColor="@color/kt_text_body"
+        android:textSize="11.5sp" />
+
+    <com.kterminal.app.SparklineView
+        android:id="@+id/sparklineView"
+        android:layout_width="54dp"
+        android:layout_height="19dp"
+        android:layout_marginEnd="6dp" />
+
+    <TextView
+        android:id="@+id/tvPrice"
+        android:layout_width="76dp"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:gravity="end"
+        android:maxLines="1"
+        android:textColor="@color/kt_text_primary"
+        android:textSize="11.5sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvChangeDiff"
+        android:layout_width="64dp"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:gravity="end"
+        android:maxLines="1"
+        android:textColor="@color/kt_flat"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/tvChangePct"
+        android:layout_width="76dp"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:gravity="end"
+        android:maxLines="1"
+        android:textColor="@color/kt_flat"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvVolume"
+        android:layout_width="54dp"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:gravity="end"
+        android:maxLines="1"
+        android:paddingEnd="6dp"
+        android:textColor="@color/kt_text_secondary"
+        android:textSize="10.5sp" />
+</LinearLayout>

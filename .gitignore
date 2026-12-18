@@ -1,0 +1,11 @@
+target/
+opencode.json
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+android/app/src/main/jniLibs/
+*.apk
+.DS_Store
+.cargo/config.toml
+*.so

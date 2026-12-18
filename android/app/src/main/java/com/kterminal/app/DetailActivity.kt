@@ -1,0 +1,452 @@
+package com.kterminal.app
+
+import android.annotation.SuppressLint
+
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.os.Debug
+import android.os.Handler
+import android.os.Looper
+import android.text.Layout
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+class DetailActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_SYMBOL = "extra_symbol"
+        const val EXTRA_NAME_KO = "extra_name_ko"
+    }
+
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private lateinit var tvDetailName: TextView
+    private lateinit var tvDetailSymbol: TextView
+    private lateinit var tvDetailSession: TextView
+    private lateinit var btnAlertDetail: TextView
+    private var krwMode: Boolean = false
+    private var usdKrw: Double = 0.0
+    private var lastPrice: Double? = null
+    private var lastCurrency: String = "USD" 
+    private lateinit var tvDetailPrice: TextView
+    private lateinit var tvDetailChange: TextView
+    private lateinit var btnPinDetail: TextView
+    private lateinit var candleChartView: CandleChartView
+    private lateinit var tvChartStatus: TextView
+    private lateinit var tvOhlcOpen: TextView
+    private lateinit var tvOhlcHigh: TextView
+    private lateinit var tvOhlcLow: TextView
+    private lateinit var tvOhlcPrev: TextView
+    private lateinit var tvOhlcVol: TextView
+    private lateinit var metricsGridContainer: LinearLayout
+    private lateinit var tvSelectedMetricGuide: TextView
+    private lateinit var newsContainer: LinearLayout
+    private lateinit var tvDetailStatus: TextView
+    private lateinit var rangeButtons: Map<String, TextView>
+
+    private var symbol: String = "TSLA"
+    private var currentRange: String = "1D"
+    private var selectedMetricIndex = 0
+    private val metricCells = mutableListOf<Pair<LinearLayout, View>>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_detail)
+
+        symbol = intent.getStringExtra(EXTRA_SYMBOL) ?: "TSLA"
+        val initialName = intent.getStringExtra(EXTRA_NAME_KO) ?: symbol
+
+        tvDetailName = findViewById(R.id.tvDetailName)
+        tvDetailSymbol = findViewById(R.id.tvDetailSymbol)
+        tvDetailSession = findViewById(R.id.tvDetailSession)
+        btnAlertDetail = findViewById(R.id.btnAlertDetail)
+        krwMode = intent.getBooleanExtra("krw_mode", false)
+        usdKrw = intent.getDoubleExtra("usd_krw", 0.0)
+        btnAlertDetail.setOnClickListener {
+            AlertStore.showAlertDialog(this, symbol, tvDetailName.text.toString().ifEmpty { initialName }, lastPrice, lastCurrency) {
+                updateAlertBtnLabel()
+            }
+        }
+        updateAlertBtnLabel()
+        tvDetailPrice = findViewById(R.id.tvDetailPrice)
+        tvDetailChange = findViewById(R.id.tvDetailChange)
+        btnPinDetail = findViewById(R.id.btnPinDetail)
+        candleChartView = findViewById(R.id.candleChartView)
+        tvChartStatus = findViewById(R.id.tvChartStatus)
+        tvOhlcOpen = findViewById(R.id.tvOhlcOpen)
+        tvOhlcHigh = findViewById(R.id.tvOhlcHigh)
+        tvOhlcLow = findViewById(R.id.tvOhlcLow)
+        tvOhlcPrev = findViewById(R.id.tvOhlcPrev)
+        tvOhlcVol = findViewById(R.id.tvOhlcVol)
+        metricsGridContainer = findViewById(R.id.metricsGridContainer)
+        tvSelectedMetricGuide = findViewById(R.id.tvSelectedMetricGuide)
+        newsContainer = findViewById(R.id.newsContainer)
+        tvDetailStatus = findViewById(R.id.tvDetailStatus)
+
+        tvDetailName.text = initialName
+        tvDetailSymbol.text = symbol
+
+        findViewById<TextView>(R.id.btnBack).setOnClickListener { finish() }
+
+        updatePinButton()
+        btnPinDetail.setOnClickListener {
+            WatchlistStore.toggle(this, symbol)
+            updatePinButton()
+        }
+
+        rangeButtons = mapOf(
+            "1D" to findViewById(R.id.btnRange1D),
+            "1W" to findViewById(R.id.btnRange1W),
+            "1M" to findViewById(R.id.btnRange1M),
+            "3M" to findViewById(R.id.btnRange3M)
+        )
+        rangeButtons.forEach { (range, btn) ->
+            btn.setOnClickListener {
+                if (currentRange != range) {
+                    currentRange = range
+                    updateRangeButtons()
+                    loadDetail()
+                }
+            }
+        }
+        updateRangeButtons()
+        loadDetail()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        ioExecutor.shutdownNow()
+    }
+
+    private fun updatePinButton() {
+        val pinned = WatchlistStore.isPinned(this, symbol)
+        btnPinDetail.text = if (pinned) "★ 고정됨" else "☆ 관심고정"
+        btnPinDetail.setBackgroundResource(if (pinned) R.drawable.bg_fn_key_on else R.drawable.bg_toggle_off)
+        btnPinDetail.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (pinned) R.color.kt_amber else R.color.kt_text_body
+            )
+        )
+    }
+
+    private fun updateRangeButtons() {
+        rangeButtons.forEach { (range, btn) ->
+            val active = range == currentRange
+            btn.setBackgroundResource(if (active) R.drawable.bg_fn_key_on else R.drawable.bg_fn_key_off)
+            btn.setTextColor(
+                ContextCompat.getColor(
+                    this,
+                    if (active) R.color.kt_amber else R.color.kt_text_body
+                )
+            )
+        }
+    }
+
+    private fun loadDetail() {
+        tvChartStatus.visibility = View.VISIBLE
+        tvChartStatus.text = "차트 불러오는 중"
+        val reqRange = currentRange
+        ioExecutor.execute {
+            val raw = try {
+                CoreBridge.fetchDetailJson(symbol, reqRange)
+            } catch (_: Throwable) {
+                """{"ok":false,"error":"브리지 호출 오류"}"""
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (currentRange == reqRange) {
+                    applyDetailJson(raw)
+                }
+            }
+        }
+    }
+
+    private fun applyDetailJson(raw: String) {
+        try {
+            val root = JSONObject(raw)
+            val ok = root.optBoolean("ok", false)
+            val quoteObj = root.optJSONObject("quote")
+            var currency = ""
+
+            if (quoteObj != null) {
+                currency = quoteObj.optString("currency", "")
+                val nameKo = quoteObj.optString("name_ko", symbol)
+                val price = quoteObj.optDouble("price", 0.0)
+                val change = quoteObj.optDouble("change", 0.0)
+                val changePct = quoteObj.optDouble("change_pct", 0.0)
+
+                tvDetailName.text = nameKo
+                tvDetailSymbol.text = quoteObj.optString("symbol", symbol)
+                lastPrice = price
+                lastCurrency = currency
+                val sess = quoteObj.optString("session", "")
+                if (sess.isNotEmpty() && sess != "null") {
+                    tvDetailSession.text = sess
+                    tvDetailSession.visibility = View.VISIBLE
+                } else {
+                    tvDetailSession.visibility = View.GONE
+                }
+                tvDetailPrice.text = Formatters.formatPriceDisplay(price, currency, krwMode, usdKrw)
+                tvDetailChange.text = Formatters.formatChangeFullDisplay(change, changePct, currency, krwMode, usdKrw)
+                tvDetailChange.setTextColor(Formatters.changeColor(this, changePct))
+            }
+
+            val prevClose = if (root.has("prev_close") && !root.isNull("prev_close")) {
+                root.optDouble("prev_close")
+            } else null
+
+            val vol = if (root.has("volume") && !root.isNull("volume")) {
+                root.optLong("volume", 0L)
+            } else null
+
+            tvOhlcOpen.text = formatOptNum(root, "open", currency)
+            tvOhlcHigh.text = formatOptNum(root, "day_high", currency)
+            tvOhlcLow.text = formatOptNum(root, "day_low", currency)
+            tvOhlcPrev.text = prevClose?.let { Formatters.formatPrice(it, currency) } ?: "-"
+            tvOhlcVol.text = Formatters.formatVolumeCompact(vol, currency).ifEmpty { "-" }
+
+            val candlesArr = root.optJSONArray("candles")
+            if (candlesArr != null && candlesArr.length() >= 2) {
+                val n = candlesArr.length()
+                val opens = DoubleArray(n)
+                val highs = DoubleArray(n)
+                val lows = DoubleArray(n)
+                val closes = DoubleArray(n)
+                val vols = LongArray(n)
+                for (i in 0 until n) {
+                    val c = candlesArr.optJSONObject(i) ?: continue
+                    opens[i] = c.optDouble("open", 0.0)
+                    highs[i] = c.optDouble("high", 0.0)
+                    lows[i] = c.optDouble("low", 0.0)
+                    closes[i] = c.optDouble("close", 0.0)
+                    vols[i] = c.optLong("volume", 0L)
+                }
+                tvChartStatus.visibility = View.GONE
+                candleChartView.setCandles(opens, highs, lows, closes, vols, prevClose, currency)
+            } else {
+                val pointsArr = root.optJSONArray("points")
+                if (pointsArr != null && pointsArr.length() >= 2) {
+                    val n = pointsArr.length()
+                    val vals = DoubleArray(n) { i -> pointsArr.optJSONObject(i)?.optDouble("close", 0.0) ?: 0.0 }
+                    val zeros = LongArray(n)
+                    tvChartStatus.visibility = View.GONE
+                    candleChartView.setCandles(vals, vals, vals, vals, zeros, prevClose, currency)
+                } else {
+                    tvChartStatus.visibility = View.VISIBLE
+                    tvChartStatus.text = if (ok) "차트 데이터 부족" else root.optString("error", "조회 실패")
+                }
+            }
+
+            renderMetricsGrid(root.optJSONArray("metrics"))
+            renderRelatedNews(root.optJSONArray("news"))
+
+            val ramMb = (Debug.getPss() / 1024L).coerceAtLeast(1L)
+            tvDetailStatus.text = "| $symbol ($currentRange) | GP / DES / CN | RAM ${ramMb}MB | K-TERMINAL v1.0.1"
+        } catch (_: Exception) {
+            tvChartStatus.visibility = View.VISIBLE
+            tvChartStatus.text = "상세 데이터 파싱 오류"
+        }
+    }
+
+    private fun renderMetricsGrid(metricsArr: JSONArray?) {
+        metricsGridContainer.removeAllViews()
+        metricCells.clear()
+        if (metricsArr == null || metricsArr.length() == 0) return
+
+        val dp = resources.displayMetrics.density
+        val dividerColor = ContextCompat.getColor(this, R.color.kt_divider)
+        val labelColor = ContextCompat.getColor(this, R.color.kt_text_secondary)
+        val valueColor = ContextCompat.getColor(this, R.color.kt_text_primary)
+
+        val items = mutableListOf<Triple<String, String, String>>()
+        for (i in 0 until metricsArr.length()) {
+            val m = metricsArr.optJSONObject(i) ?: continue
+            val label = m.optString("label_ko", m.optString("code"))
+            val value = m.optString("value", "-")
+            val guide = m.optString("guide_ko", "")
+            items.add(Triple(label, value, guide))
+        }
+
+        if (selectedMetricIndex >= items.size) selectedMetricIndex = 0
+
+        var idx = 0
+        while (idx < items.size) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+
+            for (col in 0..1) {
+                val cellIndex = idx + col
+                if (col == 1) {
+                    val vDiv = View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(1, LinearLayout.LayoutParams.MATCH_PARENT)
+                        setBackgroundColor(dividerColor)
+                    }
+                    row.addView(vDiv)
+                }
+
+                val cellOuter = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    isClickable = cellIndex < items.size
+                    isFocusable = cellIndex < items.size
+                }
+
+                val accentBar = View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams((3 * dp).toInt(), LinearLayout.LayoutParams.MATCH_PARENT)
+                    setBackgroundColor(Color.TRANSPARENT)
+                }
+                cellOuter.addView(accentBar)
+
+                val cellBody = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    setPadding((8 * dp).toInt(), (7 * dp).toInt(), (8 * dp).toInt(), (7 * dp).toInt())
+                }
+
+                if (cellIndex < items.size) {
+                    val (label, value, _) = items[cellIndex]
+                    val tvLabel = TextView(this).apply {
+                        text = label
+                        setTextColor(labelColor)
+                        textSize = 11f
+                        maxLines = 1
+                    }
+                    val tvValue = TextView(this).apply {
+                        text = value
+                        setTextColor(valueColor)
+                        textSize = 13f
+                        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                        maxLines = 1
+                        setPadding(0, (2 * dp).toInt(), 0, 0)
+                    }
+                    cellBody.addView(tvLabel)
+                    cellBody.addView(tvValue)
+                    cellOuter.setOnClickListener {
+                        selectedMetricIndex = cellIndex
+                        updateMetricSelection(items)
+                    }
+                    metricCells.add(cellOuter to accentBar)
+                }
+                cellOuter.addView(cellBody)
+                row.addView(cellOuter)
+            }
+
+            metricsGridContainer.addView(row)
+            val hDiv = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
+                setBackgroundColor(dividerColor)
+            }
+            metricsGridContainer.addView(hDiv)
+            idx += 2
+        }
+
+        updateMetricSelection(items)
+    }
+
+    private fun updateMetricSelection(items: List<Triple<String, String, String>>) {
+        val surfaceColor = ContextCompat.getColor(this, R.color.kt_surface)
+        val panelColor = ContextCompat.getColor(this, R.color.kt_panel)
+        val amberColor = ContextCompat.getColor(this, R.color.kt_amber)
+        for (i in metricCells.indices) {
+            val (cell, bar) = metricCells[i]
+            val selected = i == selectedMetricIndex
+            cell.setBackgroundColor(if (selected) surfaceColor else panelColor)
+            bar.setBackgroundColor(if (selected) amberColor else Color.TRANSPARENT)
+        }
+        val sel = items.getOrNull(selectedMetricIndex) ?: return
+        tvSelectedMetricGuide.text = "${sel.first}  ${sel.third}"
+    }
+
+    @SuppressLint("WrongConstant")
+    private fun renderRelatedNews(newsArr: JSONArray?) {
+        newsContainer.removeAllViews()
+        val dp = resources.displayMetrics.density
+        val dividerColor = ContextCompat.getColor(this, R.color.kt_divider)
+        val amberColor = ContextCompat.getColor(this, R.color.kt_amber)
+        val bodyColor = ContextCompat.getColor(this, R.color.kt_text_body)
+        val subColor = ContextCompat.getColor(this, R.color.kt_text_secondary)
+
+        if (newsArr == null || newsArr.length() == 0) {
+            val emptyTv = TextView(this).apply {
+                text = "관련 최신 뉴스가 없습니다"
+                setTextColor(subColor)
+                textSize = 12f
+                setPadding((10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt())
+            }
+            newsContainer.addView(emptyTv)
+            return
+        }
+
+        val count = newsArr.length().coerceAtMost(5)
+        for (i in 0 until count) {
+            val n = newsArr.optJSONObject(i) ?: continue
+            val title = n.optString("title", "").trim()
+            val pubDate = n.optString("pub_date", "").trim()
+            if (title.isEmpty()) continue
+
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.TOP
+                setPadding((8 * dp).toInt(), (6 * dp).toInt(), (8 * dp).toInt(), (6 * dp).toInt())
+            }
+
+            val tvTime = TextView(this).apply {
+                text = Formatters.formatWireTime(pubDate)
+                setTextColor(amberColor)
+                textSize = 10.5f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setPadding(0, (1 * dp).toInt(), (6 * dp).toInt(), 0)
+            }
+            val tvTitle = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                text = title
+                setTextColor(bodyColor)
+                textSize = 12f
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                breakStrategy = Layout.BREAK_STRATEGY_BALANCED
+                hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+            }
+            row.addView(tvTime)
+            row.addView(tvTitle)
+            newsContainer.addView(row)
+
+            if (i < count - 1) {
+                val div = View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
+                    setBackgroundColor(dividerColor)
+                }
+                newsContainer.addView(div)
+            }
+        }
+    }
+
+    private fun formatOptNum(root: JSONObject, key: String, currency: String): String {
+        return if (root.has(key) && !root.isNull(key)) {
+            Formatters.formatPrice(root.optDouble(key), currency)
+        } else {
+            "-"
+        }
+    }
+
+    private fun updateAlertBtnLabel() {
+        val cnt = AlertStore.loadRules(this).count { it.symbol.equals(symbol, ignoreCase = true) }
+        btnAlertDetail.text = if (cnt > 0) "ALRT($cnt)" else "ALRT"
+    }
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kt_canvas">#000000</color>
+    <color name="kt_panel">#0D1014</color>
+    <color name="kt_surface">#16181C</color>
+    <color name="kt_divider">#2F3336</color>
+    <color name="kt_amber">#F59E0B</color>
+    <color name="kt_amber_dim">#925D07</color>
+    <color name="kt_text_primary">#FFFFFF</color>
+    <color name="kt_text_body">#E7E9EA</color>
+    <color name="kt_text_secondary">#8B98A5</color>
+    <color name="kt_up">#F87171</color>
+    <color name="kt_down">#60A5FA</color>
+    <color name="kt_flat">#8B98A5</color>
+    <color name="kt_toggle_on_bg">#E7E9EA</color>
+    <color name="kt_toggle_on_text">#000000</color>
+    <color name="kt_dim_overlay">#66000000</color>
+    <color name="kt_modal_dim">#BF000000</color>
+</resources>
