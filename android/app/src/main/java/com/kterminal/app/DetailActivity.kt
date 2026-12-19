@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 
 import android.graphics.Color
 import android.graphics.Typeface
+import android.content.Intent
 import android.os.Bundle
 import android.os.Debug
 import android.os.Handler
@@ -42,6 +43,16 @@ class DetailActivity : AppCompatActivity() {
     private lateinit var tvDetailChange: TextView
     private lateinit var btnPinDetail: TextView
     private lateinit var candleChartView: CandleChartView
+    private lateinit var btnDetailLens: TextView
+    private lateinit var detailLensBar: LinearLayout
+    private lateinit var detailLensDivider: View
+    private lateinit var tvDetailLensStance: TextView
+    private lateinit var tvDetailLensSummary: TextView
+    private lateinit var tvDetailLensMeta: TextView
+    private lateinit var btnDetailLensSource: TextView
+    private var detailLensPresets: List<ChartPreset> = emptyList()
+    private var detailLensIndex: Int = -1
+    private var initialLensOn: Boolean = false
     private lateinit var tvChartStatus: TextView
     private lateinit var tvOhlcOpen: TextView
     private lateinit var tvOhlcHigh: TextView
@@ -82,6 +93,14 @@ class DetailActivity : AppCompatActivity() {
         tvDetailChange = findViewById(R.id.tvDetailChange)
         btnPinDetail = findViewById(R.id.btnPinDetail)
         candleChartView = findViewById(R.id.candleChartView)
+        btnDetailLens = findViewById(R.id.btnDetailLens)
+        detailLensBar = findViewById(R.id.detailLensBar)
+        detailLensDivider = findViewById(R.id.detailLensDivider)
+        tvDetailLensStance = findViewById(R.id.tvDetailLensStance)
+        tvDetailLensSummary = findViewById(R.id.tvDetailLensSummary)
+        tvDetailLensMeta = findViewById(R.id.tvDetailLensMeta)
+        btnDetailLensSource = findViewById(R.id.btnDetailLensSource)
+        initialLensOn = intent.getBooleanExtra("extra_lens_on", false)
         tvChartStatus = findViewById(R.id.tvChartStatus)
         tvOhlcOpen = findViewById(R.id.tvOhlcOpen)
         tvOhlcHigh = findViewById(R.id.tvOhlcHigh)
@@ -120,7 +139,80 @@ class DetailActivity : AppCompatActivity() {
             }
         }
         updateRangeButtons()
+        btnDetailLens.setOnClickListener { toggleDetailLens() }
+        btnDetailLensSource.setOnClickListener {
+            val preset = detailLensPresets.getOrNull(detailLensIndex) ?: return@setOnClickListener
+            if (preset.sourceUrl.isNotEmpty()) {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(preset.sourceUrl)))
+                } catch (_: Exception) {
+                }
+            }
+        }
+        TraderLensStore.loadAsync(ioExecutor) {
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed) {
+                    refreshDetailLens()
+                }
+            }
+        }
         loadDetail()
+    }
+
+    private fun refreshDetailLens() {
+        detailLensPresets = TraderLensStore.presetsForSymbol(symbol)
+        if (detailLensPresets.isEmpty()) {
+            detailLensIndex = -1
+            btnDetailLens.visibility = View.GONE
+            detailLensBar.visibility = View.GONE
+            detailLensDivider.visibility = View.GONE
+            candleChartView.clearOverlayLevels()
+            return
+        }
+        btnDetailLens.visibility = View.VISIBLE
+        if (initialLensOn) {
+            detailLensIndex = 0
+            initialLensOn = false
+        } else if (detailLensIndex >= detailLensPresets.size) {
+            detailLensIndex = -1
+        }
+        applyDetailLensState()
+    }
+
+    private fun toggleDetailLens() {
+        if (detailLensPresets.isEmpty()) return
+        detailLensIndex = if (detailLensIndex + 1 >= detailLensPresets.size) -1 else detailLensIndex + 1
+        applyDetailLensState()
+    }
+
+    private fun applyDetailLensState() {
+        val activePreset = detailLensPresets.getOrNull(detailLensIndex)
+        if (activePreset == null) {
+            btnDetailLens.text = "렌즈"
+            btnDetailLens.setBackgroundResource(R.drawable.bg_fn_key_off)
+            btnDetailLens.setTextColor(ContextCompat.getColor(this, R.color.kt_text_body))
+            detailLensBar.visibility = View.GONE
+            detailLensDivider.visibility = View.GONE
+            candleChartView.clearOverlayLevels()
+        } else {
+            btnDetailLens.text = if (detailLensPresets.size > 1) "렌즈 " + (detailLensIndex + 1) + "/" + detailLensPresets.size else "렌즈"
+            btnDetailLens.setBackgroundResource(R.drawable.bg_fn_key_on)
+            btnDetailLens.setTextColor(ContextCompat.getColor(this, R.color.kt_amber))
+            candleChartView.setOverlayLevels(activePreset.levels)
+
+            val (stanceText, stanceColor) = when (activePreset.stance.lowercase(java.util.Locale.US)) {
+                "bull" -> "[강세]" to ContextCompat.getColor(this, R.color.kt_up)
+                "bear" -> "[약세]" to ContextCompat.getColor(this, R.color.kt_down)
+                else -> "[중립]" to ContextCompat.getColor(this, R.color.kt_text_secondary)
+            }
+            tvDetailLensStance.text = stanceText
+            tvDetailLensStance.setTextColor(stanceColor)
+            tvDetailLensSummary.text = activePreset.summaryKo
+            val staleMark = if (activePreset.stale) "·지연" else ""
+            tvDetailLensMeta.text = "· " + activePreset.authorHandle + " (D+" + activePreset.ageDays + staleMark + ")"
+            detailLensBar.visibility = View.VISIBLE
+            detailLensDivider.visibility = View.VISIBLE
+        }
     }
 
     override fun onDestroy() {
@@ -252,7 +344,7 @@ class DetailActivity : AppCompatActivity() {
             renderRelatedNews(root.optJSONArray("news"))
 
             val ramMb = (Debug.getPss() / 1024L).coerceAtLeast(1L)
-            tvDetailStatus.text = "| $symbol ($currentRange) | GP / DES / CN | RAM ${ramMb}MB | K-TERMINAL v1.1.1"
+            tvDetailStatus.text = "| $symbol ($currentRange) | GP / DES / CN | RAM ${ramMb}MB | K-TERMINAL v1.2"
         } catch (_: Exception) {
             tvChartStatus.visibility = View.VISIBLE
             tvChartStatus.text = "상세 데이터 파싱 오류"

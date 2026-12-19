@@ -523,6 +523,19 @@ pub fn evaluate_alerts_json_str(quotes_json: &str, rules_json: &str, ts: i64) ->
         .unwrap_or_else(|_| r#"{"ok":false,"triggered":[],"rules":[]}"#.to_string())
 }
 
+pub fn get_preset_feed_json_str() -> String {
+    let feed = match shared_provider() {
+        Ok(provider) => runtime().block_on(provider.fetch_preset_feed()),
+        Err(_) => crate::providers::presets::finalize_feed(
+            crate::providers::presets::load_embedded_feed(),
+            now_ts(),
+        ),
+    };
+    serde_json::to_string(&feed).unwrap_or_else(|_| {
+        r#"{"schema_version":"1.0","updated_at":"","disclaimer":"","presets":[]}"#.to_string()
+    })
+}
+
 fn to_jstring(env: &mut JNIEnv, s: &str) -> jstring {
     env.new_string(s)
         .map(|js| js.into_raw())
@@ -592,6 +605,17 @@ pub extern "system" fn Java_com_kterminal_app_CoreBridge_evaluateAlertsJson(
         .unwrap_or_else(|_| "[]".to_string());
     let out = catch_unwind(AssertUnwindSafe(|| evaluate_alerts_json_str(&qj, &rj, now_ts_arg as i64)))
         .unwrap_or_else(|_| r#"{"ok":false,"triggered":[],"rules":[]}"#.to_string());
+    to_jstring(&mut env, &out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_kterminal_app_CoreBridge_getPresetFeedJson(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let out = catch_unwind(AssertUnwindSafe(get_preset_feed_json_str)).unwrap_or_else(|_| {
+        r#"{"schema_version":"1.0","updated_at":"","disclaimer":"","presets":[]}"#.to_string()
+    });
     to_jstring(&mut env, &out)
 }
 

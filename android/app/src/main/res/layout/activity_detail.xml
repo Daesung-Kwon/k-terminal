@@ -156,6 +156,25 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/btnDetailLens"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:minHeight="48dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_fn_key_off"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="monospace"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="렌즈"
+            android:textColor="@color/kt_text_body"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/btnAlertDetail"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
@@ -377,6 +396,85 @@
                     android:textColor="@color/kt_text_secondary"
                     android:textSize="13sp" />
             </FrameLayout>
+
+            <View
+                android:id="@+id/detailLensDivider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/kt_divider"
+                android:visibility="gone" />
+
+            <!-- Trader Lens 1-Line Insight Bar (reused in-place, GONE when lens OFF) -->
+            <LinearLayout
+                android:id="@+id/detailLensBar"
+                android:layout_width="match_parent"
+                android:layout_height="28dp"
+                android:background="@color/kt_panel"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvDetailLensStance"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:text="[약세]"
+                    android:textColor="@color/kt_down"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvDetailLensSummary"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:maxLines="1"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="8dp"
+                    android:singleLine="true"
+                    android:text=""
+                    android:textColor="@color/kt_text_body"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tvDetailLensMeta"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/kt_text_secondary"
+                    android:textSize="10.5sp" />
+
+                <TextView
+                    android:id="@+id/btnDetailLensSource"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="monospace"
+                    android:gravity="center_vertical"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="5dp"
+                    android:text="[원문]"
+                    android:textColor="@color/kt_amber"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvDetailLensDisclaimer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:text="· 참고용"
+                    android:textColor="@color/kt_text_secondary"
+                    android:textSize="10sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <View
@@ -550,7 +648,7 @@
             android:layout_weight="1"
             android:fontFamily="monospace"
             android:paddingStart="8dp"
-            android:text="| GP / DES / CN | K-TERMINAL v1.1.1"
+            android:text="| GP / DES / CN | K-TERMINAL v1.2"
             android:textColor="@color/kt_text_secondary"
             android:textSize="11sp" />
     </LinearLayout>

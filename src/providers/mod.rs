@@ -1,6 +1,7 @@
 use std::sync::OnceLock;
 pub mod fundamentals;
 pub mod news;
+pub mod presets;
 pub mod upbit;
 pub mod yahoo;
 
@@ -27,6 +28,10 @@ pub struct FreePublicProvider {
 impl FreePublicProvider {
     pub fn new(client: reqwest::Client) -> Self {
         Self { client }
+    }
+
+    pub async fn fetch_preset_feed(&self) -> crate::providers::presets::PresetFeed {
+        presets::fetch_preset_feed(&self.client).await
     }
 
     pub fn try_default() -> Result<Self, reqwest::Error> {

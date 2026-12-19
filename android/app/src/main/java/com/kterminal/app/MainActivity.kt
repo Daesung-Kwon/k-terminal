@@ -204,6 +204,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvGpChange: TextView
     private lateinit var btnOpenFullscreen: TextView
     private lateinit var gpCandleChart: CandleChartView
+    private lateinit var btnGpLens: TextView
+    private lateinit var gpLensBar: LinearLayout
+    private lateinit var gpLensDivider: View
+    private lateinit var tvGpLensStance: TextView
+    private lateinit var tvGpLensSummary: TextView
+    private lateinit var tvGpLensMeta: TextView
+    private lateinit var btnGpLensSource: TextView
+    private var gpLensPresets: List<ChartPreset> = emptyList()
+    private var gpLensIndex: Int = -1
+    private var pendingLensOn: Boolean = false
     private lateinit var tvGpStatus: TextView
     private lateinit var tvDesPer: TextView
     private lateinit var tvDesPbr: TextView
@@ -312,6 +322,13 @@ class MainActivity : AppCompatActivity() {
         tvGpChange = findViewById(R.id.tvGpChange)
         btnOpenFullscreen = findViewById(R.id.btnOpenFullscreen)
         gpCandleChart = findViewById(R.id.gpCandleChart)
+        btnGpLens = findViewById(R.id.btnGpLens)
+        gpLensBar = findViewById(R.id.gpLensBar)
+        gpLensDivider = findViewById(R.id.gpLensDivider)
+        tvGpLensStance = findViewById(R.id.tvGpLensStance)
+        tvGpLensSummary = findViewById(R.id.tvGpLensSummary)
+        tvGpLensMeta = findViewById(R.id.tvGpLensMeta)
+        btnGpLensSource = findViewById(R.id.btnGpLensSource)
         tvGpStatus = findViewById(R.id.tvGpStatus)
         tvDesPer = findViewById(R.id.tvDesPer)
         tvDesPbr = findViewById(R.id.tvDesPbr)
@@ -682,10 +699,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateFunctionKeyHighlight() {
         val pairs = listOf(
-            btnF1Wei to (weiMode == WeiMode.ALL),
-            btnF2Us to (weiMode == WeiMode.US),
-            btnF3Kr to (weiMode == WeiMode.KR),
-            btnF4Fx to (weiMode == WeiMode.FX)
+            btnF1Wei to (!quadModeOn && weiMode == WeiMode.ALL),
+            btnF2Us to (!quadModeOn && weiMode == WeiMode.US),
+            btnF3Kr to (!quadModeOn && weiMode == WeiMode.KR),
+            btnF4Fx to (!quadModeOn && weiMode == WeiMode.FX)
         )
         pairs.forEach { (btn, active) ->
             btn.setBackgroundResource(if (active) R.drawable.bg_fn_key_on else R.drawable.bg_fn_key_off)
@@ -731,6 +748,79 @@ class MainActivity : AppCompatActivity() {
             }
         }
         updateGpRangeHighlight()
+        btnGpLens.setOnClickListener { toggleGpLens() }
+        btnGpLensSource.setOnClickListener {
+            val preset = gpLensPresets.getOrNull(gpLensIndex) ?: return@setOnClickListener
+            if (preset.sourceUrl.isNotEmpty()) {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(preset.sourceUrl)))
+                } catch (_: Exception) {
+                }
+            }
+        }
+        TraderLensStore.loadAsync(ioExecutor) {
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed) {
+                    refreshGpLensForSymbol(selectedSymbol, autoActivate = pendingLensOn)
+                }
+            }
+        }
+    }
+
+    private fun refreshGpLensForSymbol(symbol: String, autoActivate: Boolean = false) {
+        gpLensPresets = TraderLensStore.presetsForSymbol(symbol)
+        if (gpLensPresets.isEmpty()) {
+            gpLensIndex = -1
+            btnGpLens.visibility = View.GONE
+            gpLensBar.visibility = View.GONE
+            gpLensDivider.visibility = View.GONE
+            gpCandleChart.clearOverlayLevels()
+            return
+        }
+        btnGpLens.visibility = View.VISIBLE
+        if (autoActivate) {
+            gpLensIndex = 0
+            pendingLensOn = false
+        } else if (gpLensIndex >= gpLensPresets.size) {
+            gpLensIndex = -1
+        }
+        applyGpLensState()
+    }
+
+    private fun toggleGpLens() {
+        if (gpLensPresets.isEmpty()) return
+        gpLensIndex = if (gpLensIndex + 1 >= gpLensPresets.size) -1 else gpLensIndex + 1
+        applyGpLensState()
+    }
+
+    private fun applyGpLensState() {
+        val activePreset = gpLensPresets.getOrNull(gpLensIndex)
+        if (activePreset == null) {
+            btnGpLens.text = "렌즈"
+            btnGpLens.setBackgroundResource(R.drawable.bg_fn_key_off)
+            btnGpLens.setTextColor(colorBody)
+            gpLensBar.visibility = View.GONE
+            gpLensDivider.visibility = View.GONE
+            gpCandleChart.clearOverlayLevels()
+        } else {
+            btnGpLens.text = if (gpLensPresets.size > 1) "렌즈 " + (gpLensIndex + 1) + "/" + gpLensPresets.size else "렌즈"
+            btnGpLens.setBackgroundResource(R.drawable.bg_fn_key_on)
+            btnGpLens.setTextColor(colorAmber)
+            gpCandleChart.setOverlayLevels(activePreset.levels)
+
+            val (stanceText, stanceColor) = when (activePreset.stance.lowercase(Locale.US)) {
+                "bull" -> "[강세]" to ContextCompat.getColor(this, R.color.kt_up)
+                "bear" -> "[약세]" to ContextCompat.getColor(this, R.color.kt_down)
+                else -> "[중립]" to colorSecondary
+            }
+            tvGpLensStance.text = stanceText
+            tvGpLensStance.setTextColor(stanceColor)
+            tvGpLensSummary.text = activePreset.summaryKo
+            val staleMark = if (activePreset.stale) "·지연" else ""
+            tvGpLensMeta.text = "· " + activePreset.authorHandle + " (D+" + activePreset.ageDays + staleMark + ")"
+            gpLensBar.visibility = View.VISIBLE
+            gpLensDivider.visibility = View.VISIBLE
+        }
     }
 
     private fun updateGpRangeHighlight() {
@@ -786,6 +876,8 @@ class MainActivity : AppCompatActivity() {
             tvGpChange.text = ""
         }
 
+        gpLensIndex = -1
+        refreshGpLensForSymbol(symbol, autoActivate = pendingLensOn)
         loadSelectedGpDetail(showLoading = true)
     }
 
@@ -942,7 +1034,7 @@ class MainActivity : AppCompatActivity() {
         if (quadModeOn) {
             refreshQuadGrid(forceFetch = (System.currentTimeMillis() - lastQuadFetchMs) >= 60_000L)
         }
-        tvUpdatedAt.text = "K-TERMINAL v1.1.1 | " + timeFmt.format(Date()) + " KST"
+        tvUpdatedAt.text = "K-TERMINAL v1.2 | " + timeFmt.format(Date()) + " KST"
     }
 
     private fun renderWeiList() {
@@ -1481,6 +1573,7 @@ class MainActivity : AppCompatActivity() {
             putExtra(DetailActivity.EXTRA_NAME_KO, nameKo)
             putExtra("krw_mode", krwModeOn)
             putExtra("usd_krw", usdKrwRate)
+            putExtra("extra_lens_on", gpLensIndex >= 0 || pendingLensOn)
         }
         startActivity(intent)
     }
@@ -1535,6 +1628,17 @@ class MainActivity : AppCompatActivity() {
             quickCardOverlay.visibility = View.VISIBLE
         } else if (intent.getBooleanExtra("extra_skip_quick_card", false)) {
             quickCardOverlay.visibility = View.GONE
+        }
+        val extraSym = intent.getStringExtra("extra_symbol")
+        val extraLens = intent.getBooleanExtra("extra_lens_on", false)
+        if (extraLens) {
+            pendingLensOn = true
+        }
+        if (!extraSym.isNullOrBlank()) {
+            val extraName = intent.getStringExtra("extra_name_ko") ?: extraSym
+            selectSymbol(extraSym, extraName)
+        } else if (extraLens && TraderLensStore.isLoaded()) {
+            refreshGpLensForSymbol(selectedSymbol, autoActivate = true)
         }
         if (intent.getBooleanExtra("extra_quad_mode", false)) {
             setQuadMode(true)
@@ -1871,6 +1975,7 @@ class MainActivity : AppCompatActivity() {
         mainFourPanelGrid.visibility = if (enabled) View.GONE else View.VISIBLE
         quadGridContainer.visibility = if (enabled) View.VISIBLE else View.GONE
         updateFnPinButton()
+        updateFunctionKeyHighlight()
         if (enabled) {
             refreshQuadGrid(forceFetch = true)
         }

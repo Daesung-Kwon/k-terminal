@@ -5,13 +5,17 @@ import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
 import androidx.core.content.ContextCompat
+import java.util.Locale
+import kotlin.math.abs
 
 /**
- * Android 7 경량 캔들 + MA5/MA20 + 거래량 히스토그램 차트 뷰 (onDraw 내 객체 할당 0건)
+ * Android 7 경량 캔들 + MA5/MA20 + 거래량 히스토그램 + 트레이더 렌즈 수평선 오버레이 차트 뷰
+ * (onDraw 내 객체 할당 0건)
  */
 class CandleChartView @JvmOverloads constructor(
     context: Context,
@@ -19,12 +23,21 @@ class CandleChartView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
+    companion object {
+        private const val KIND_RES_STOP = 0
+        private const val KIND_SUPPORT = 1
+        private const val KIND_TARGET = 2
+        private const val MAX_OVERLAY_LEVELS = 16
+        private const val MAX_EDGE_BADGES = 4
+    }
+
     private val density = resources.displayMetrics.density
     private val sp = resources.displayMetrics.scaledDensity
 
     private val colorUp = ContextCompat.getColor(context, R.color.kt_up)
     private val colorDown = ContextCompat.getColor(context, R.color.kt_down)
     private val colorFlat = ContextCompat.getColor(context, R.color.kt_flat)
+    private val colorAmber = ContextCompat.getColor(context, R.color.kt_amber)
 
     private val upBodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -98,6 +111,66 @@ class CandleChartView @JvmOverloads constructor(
         typeface = Typeface.MONOSPACE
     }
 
+    // Pre-allocated Trader Lens overlay paints & reusable RectF (zero allocation in onDraw)
+    private val levelDashEffect = DashPathEffect(floatArrayOf(6f * density, 4f * density), 0f)
+    private val levelResPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.3f * density
+        color = colorUp
+        pathEffect = levelDashEffect
+    }
+    private val levelSupPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.3f * density
+        color = colorDown
+        pathEffect = levelDashEffect
+    }
+    private val levelTgtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.3f * density
+        color = colorAmber
+        pathEffect = levelDashEffect
+    }
+    private val levelTextResPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = colorUp
+        textSize = 9.5f * sp
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val levelTextSupPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = colorDown
+        textSize = 9.5f * sp
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val levelTextTgtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = colorAmber
+        textSize = 9.5f * sp
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val levelBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xD9000000.toInt()
+    }
+    private val edgeBadgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xE60D1014.toInt()
+    }
+    private val edgeBadgeBorderResPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = colorUp
+    }
+    private val edgeBadgeBorderSupPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = colorDown
+    }
+    private val edgeBadgeBorderTgtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = colorAmber
+    }
+    private val tmpRect = RectF()
+
     private val ma5Path = Path()
     private val ma20Path = Path()
 
@@ -109,6 +182,10 @@ class CandleChartView @JvmOverloads constructor(
     private var ma5 = DoubleArray(0)
     private var ma20 = DoubleArray(0)
     private var prevClose: Double? = null
+    private var currentCurrency: String = "USD"
+
+    private var rawCandleMin = Double.MAX_VALUE
+    private var rawCandleMax = -Double.MAX_VALUE
 
     private var minPrice = 0.0
     private var maxPrice = 1.0
@@ -118,6 +195,34 @@ class CandleChartView @JvmOverloads constructor(
     private var lblMidPrice = ""
     private var lblMinPrice = ""
     private var lblMaxVol = ""
+
+    // Pre-allocated overlay buffers (reused across calls, never allocated in onDraw)
+    private var activeOverlayLevels: List<PriceLevel> = emptyList()
+    private val inRangePrices = DoubleArray(MAX_OVERLAY_LEVELS)
+    private val inRangeKinds = IntArray(MAX_OVERLAY_LEVELS)
+    private val inRangeLabels = Array(MAX_OVERLAY_LEVELS) { "" }
+    private var inRangeCount = 0
+
+    private val topBadgeLabels = Array(MAX_EDGE_BADGES) { "" }
+    private val topBadgeKinds = IntArray(MAX_EDGE_BADGES)
+    private var topBadgeCount = 0
+
+    private val botBadgeLabels = Array(MAX_EDGE_BADGES) { "" }
+    private val botBadgeKinds = IntArray(MAX_EDGE_BADGES)
+    private var botBadgeCount = 0
+
+    fun setOverlayLevels(levels: List<PriceLevel>) {
+        activeOverlayLevels = levels
+        recomputeBoundsAndOverlays()
+        invalidate()
+    }
+
+    fun clearOverlayLevels() {
+        if (activeOverlayLevels.isEmpty()) return
+        activeOverlayLevels = emptyList()
+        recomputeBoundsAndOverlays()
+        invalidate()
+    }
 
     fun setCandles(
         o: DoubleArray,
@@ -134,6 +239,7 @@ class CandleChartView @JvmOverloads constructor(
         closes = c
         volumes = v
         prevClose = prev
+        currentCurrency = currency
 
         val n = c.size
         ma5 = DoubleArray(n) { Double.NaN }
@@ -164,28 +270,129 @@ class CandleChartView @JvmOverloads constructor(
             if (prev > maxP) maxP = prev
         }
 
-        if (n == 0 || minP == Double.MAX_VALUE) {
+        rawCandleMin = minP
+        rawCandleMax = maxP
+        maxVol = if (maxV > 0L) maxV else 1L
+        lblMaxVol = if (maxV > 0L) Formatters.formatVolumeCompact(maxV, currency) else ""
+
+        recomputeBoundsAndOverlays()
+        invalidate()
+    }
+
+    private fun kindCode(kind: String): Int {
+        return when (kind.lowercase(Locale.US)) {
+            "support" -> KIND_SUPPORT
+            "target" -> KIND_TARGET
+            else -> KIND_RES_STOP // resistance, stop
+        }
+    }
+
+    private fun kindKo(kind: String): String {
+        return when (kind.lowercase(Locale.US)) {
+            "support" -> "지지"
+            "target" -> "목표"
+            "stop" -> "손절"
+            else -> "저항"
+        }
+    }
+
+    private fun formatOverlayPrice(price: Double, currency: String): String {
+        return if (currency.equals("KRW", ignoreCase = true) || price >= 1000.0) {
+            String.format(Locale.US, "%,.0f", price)
+        } else if (abs(price - price.toLong().toDouble()) < 1e-6) {
+            String.format(Locale.US, "%.0f", price)
+        } else {
+            String.format(Locale.US, "%.2f", price)
+        }
+    }
+
+    private fun recomputeBoundsAndOverlays() {
+        inRangeCount = 0
+        topBadgeCount = 0
+        botBadgeCount = 0
+
+        if (closes.isEmpty() || rawCandleMin == Double.MAX_VALUE) {
             minPrice = 0.0
             maxPrice = 1.0
-            maxVol = 1L
             lblMaxPrice = ""
             lblMidPrice = ""
             lblMinPrice = ""
-            lblMaxVol = ""
-        } else {
-            val pad = if (maxP - minP < 1e-6) (maxP * 0.01).coerceAtLeast(1.0) else (maxP - minP) * 0.06
-            minPrice = (minP - pad).coerceAtLeast(0.0)
-            maxPrice = maxP + pad
-            maxVol = if (maxV > 0L) maxV else 1L
-
-            val midP = (maxPrice + minPrice) * 0.5
-            lblMaxPrice = Formatters.formatPrice(maxPrice, currency)
-            lblMidPrice = Formatters.formatPrice(midP, currency)
-            lblMinPrice = Formatters.formatPrice(minPrice, currency)
-            lblMaxVol = if (maxV > 0L) Formatters.formatVolumeCompact(maxV, currency) else ""
+            return
         }
 
-        invalidate()
+        var minP = rawCandleMin
+        var maxP = rawCandleMax
+
+        // ±40% Y-axis distortion guard relative to candle low/high
+        val lowerLimit = rawCandleMin * 0.60
+        val upperLimit = rawCandleMax * 1.40
+
+        for (lvl in activeOverlayLevels) {
+            val p = lvl.price
+            if (p <= 0.0 || p.isNaN()) continue
+            val kc = kindCode(lvl.kind)
+            val ko = kindKo(lvl.kind)
+            val pStr = formatOverlayPrice(p, currentCurrency)
+            when {
+                p > upperLimit -> {
+                    if (topBadgeCount < MAX_EDGE_BADGES) {
+                        topBadgeLabels[topBadgeCount] = "▲ $ko $pStr"
+                        topBadgeKinds[topBadgeCount] = kc
+                        topBadgeCount++
+                    }
+                }
+                p < lowerLimit -> {
+                    if (botBadgeCount < MAX_EDGE_BADGES) {
+                        botBadgeLabels[botBadgeCount] = "▼ $ko $pStr"
+                        botBadgeKinds[botBadgeCount] = kc
+                        botBadgeCount++
+                    }
+                }
+                else -> {
+                    if (inRangeCount < MAX_OVERLAY_LEVELS) {
+                        inRangePrices[inRangeCount] = p
+                        inRangeKinds[inRangeCount] = kc
+                        inRangeLabels[inRangeCount] = "$ko $pStr"
+                        inRangeCount++
+                        if (p < minP) minP = p
+                        if (p > maxP) maxP = p
+                    }
+                }
+            }
+        }
+
+        val pad = if (maxP - minP < 1e-6) (maxP * 0.01).coerceAtLeast(1.0) else (maxP - minP) * 0.06
+        minPrice = (minP - pad).coerceAtLeast(0.0)
+        maxPrice = maxP + pad
+
+        val midP = (maxPrice + minPrice) * 0.5
+        lblMaxPrice = Formatters.formatPrice(maxPrice, currentCurrency)
+        lblMidPrice = Formatters.formatPrice(midP, currentCurrency)
+        lblMinPrice = Formatters.formatPrice(minPrice, currentCurrency)
+    }
+
+    private fun linePaintForKind(kind: Int): Paint {
+        return when (kind) {
+            KIND_SUPPORT -> levelSupPaint
+            KIND_TARGET -> levelTgtPaint
+            else -> levelResPaint
+        }
+    }
+
+    private fun textPaintForKind(kind: Int): Paint {
+        return when (kind) {
+            KIND_SUPPORT -> levelTextSupPaint
+            KIND_TARGET -> levelTextTgtPaint
+            else -> levelTextResPaint
+        }
+    }
+
+    private fun borderPaintForKind(kind: Int): Paint {
+        return when (kind) {
+            KIND_SUPPORT -> edgeBadgeBorderSupPaint
+            KIND_TARGET -> edgeBadgeBorderTgtPaint
+            else -> edgeBadgeBorderResPaint
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -321,5 +528,76 @@ class CandleChartView @JvmOverloads constructor(
 
         if (ma20Started) canvas.drawPath(ma20Path, ma20Paint)
         if (ma5Started) canvas.drawPath(ma5Path, ma5Paint)
+
+        // Trader Lens horizontal dashed overlays (zero allocation)
+        val plotRight = padLeft + plotW
+        var lastLabelY = -9999f
+        val minLabelGap = 13f * density
+        val pillPadH = 4f * density
+        val pillH = 13f * density
+        for (i in 0 until inRangeCount) {
+            val lp = inRangePrices[i]
+            if (lp < minPrice || lp > maxPrice) continue
+            val ly = padTop + ((maxPrice - lp) / priceSpan).toFloat() * priceH
+            val kc = inRangeKinds[i]
+            canvas.drawLine(padLeft, ly, plotRight, ly, linePaintForKind(kc))
+
+            // Draw right-aligned level label inside plot right edge without vertical collision
+            if (abs(ly - lastLabelY) >= minLabelGap) {
+                val tPaint = textPaintForKind(kc)
+                val lbl = inRangeLabels[i]
+                val tw = tPaint.measureText(lbl)
+                val rx = plotRight - 2f * density
+                val lx = (rx - tw - pillPadH * 2f).coerceAtLeast(padLeft + 2f * density)
+                val boxTop = (ly - pillH * 0.5f).coerceIn(padTop + 1f * density, botY - pillH - 1f * density)
+                tmpRect.set(lx, boxTop, rx, boxTop + pillH)
+                canvas.drawRect(tmpRect, levelBgPaint)
+                canvas.drawText(lbl, lx + pillPadH, boxTop + pillH - 3f * density, tPaint)
+                lastLabelY = ly
+            }
+        }
+
+        // Top edge badges for > +40% out-of-range levels (next to MA legend, zero allocation)
+        if (topBadgeCount > 0) {
+            var bx = ma20StartX + 44f * density
+            val bTop = 2f * density
+            val bBot = 16.5f * density
+            val bPad = 4f * density
+            for (i in 0 until topBadgeCount) {
+                val lbl = topBadgeLabels[i]
+                val kc = topBadgeKinds[i]
+                val tPaint = textPaintForKind(kc)
+                val tw = tPaint.measureText(lbl)
+                val bw = tw + bPad * 2f
+                if (bx + bw > plotRight) break
+                tmpRect.set(bx, bTop, bx + bw, bBot)
+                canvas.drawRect(tmpRect, edgeBadgeBgPaint)
+                canvas.drawRect(tmpRect, borderPaintForKind(kc))
+                canvas.drawText(lbl, bx + bPad, bBot - 3.5f * density, tPaint)
+                bx += bw + 4f * density
+            }
+        }
+
+        // Bottom edge badges for < -40% out-of-range levels (bottom-left of price plot, zero allocation)
+        if (botBadgeCount > 0) {
+            var bx = padLeft + 2f * density
+            val bBot = botY - 2f * density
+            val bTop = bBot - 14.5f * density
+            val bPad = 4f * density
+            for (i in 0 until botBadgeCount) {
+                val lbl = botBadgeLabels[i]
+                val kc = botBadgeKinds[i]
+                val tPaint = textPaintForKind(kc)
+                val tw = tPaint.measureText(lbl)
+                val bw = tw + bPad * 2f
+                if (bx + bw > plotRight) break
+                tmpRect.set(bx, bTop, bx + bw, bBot)
+                canvas.drawRect(tmpRect, edgeBadgeBgPaint)
+                canvas.drawRect(tmpRect, borderPaintForKind(kc))
+                canvas.drawText(lbl, bx + bPad, bBot - 3.5f * density, tPaint)
+                bx += bw + 4f * density
+            }
+        }
     }
 }
+
