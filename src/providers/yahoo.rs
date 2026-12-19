@@ -1,4 +1,31 @@
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+const PREV_CLOSE_TTL: Duration = Duration::from_secs(900);
+static PREV_CLOSE_CACHE: OnceLock<Mutex<HashMap<String, (Instant, f64)>>> = OnceLock::new();
+
+fn prev_close_cache() -> &'static Mutex<HashMap<String, (Instant, f64)>> {
+    PREV_CLOSE_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn cache_prev_close(symbol: &str, pc: f64) {
+    if pc > 0.0 {
+        if let Ok(mut guard) = prev_close_cache().lock() {
+            guard.insert(symbol.to_ascii_uppercase(), (Instant::now(), pc));
+        }
+    }
+}
+
+fn lookup_cached_prev_close(symbol: &str) -> Option<f64> {
+    let guard = prev_close_cache().lock().ok()?;
+    let (ts, pc) = guard.get(&symbol.to_ascii_uppercase())?;
+    if ts.elapsed() < PREV_CLOSE_TTL && *pc > 0.0 {
+        Some(*pc)
+    } else {
+        None
+    }
+}
 use crate::market::{us_market_session, UsMarketSession};
 use crate::models::{Candle, KtermError, Quote, SparkPoint};
 use serde_json::Value;
@@ -245,11 +272,11 @@ pub fn parse_yahoo_chart_at(json: &str, symbol: &str, name_ko: &str, now_ts: i64
     })
 }
 
-/// 보드용 URL: 1개월 일봉(약 20거래일) -> 추가 호출 없이 12~20개 스파크라인 + 전일 종가 + 거래량 추출
+/// 보드용 URL: 5일 1시간봉 -> 전 종목 meta.previousClose 포함(보드↔상세 등락률 통일) + 스파크라인 추출
 pub fn yahoo_chart_url(symbol: &str) -> String {
     let encoded = encode_symbol(symbol);
     format!(
-        "https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?interval=1d&range=1mo"
+        "https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?interval=1h&range=5d"
     )
 }
 
@@ -277,7 +304,28 @@ pub async fn fetch_yahoo_chart(
     }
 
     let body = resp.text().await.map_err(|e| KtermError::Parse(e.to_string()))?;
-    parse_yahoo_chart(&body, symbol, name_ko)
+    let chart = parse_yahoo_chart(&body, symbol, name_ko)?;
+    if let Some(pc) = extract_explicit_prev_close(&body) {
+        cache_prev_close(symbol, pc);
+    }
+    Ok(chart)
+}
+
+fn extract_explicit_prev_close(json: &str) -> Option<f64> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let meta = v.pointer("/chart/result/0/meta")?;
+    meta.get("regularMarketPreviousClose")
+        .and_then(|x| x.as_f64())
+        .or_else(|| meta.get("previousClose").and_then(|x| x.as_f64()))
+        .filter(|&pc| pc > 0.0)
+}
+
+fn apply_prev_close_override(chart: &mut YahooChart, pc: f64) {
+    if pc > 0.0 {
+        chart.prev_close = pc;
+        chart.quote.change = chart.quote.price - pc;
+        chart.quote.change_pct = chart.quote.change / pc * 100.0;
+    }
 }
 
 pub async fn fetch_yahoo_many(
@@ -348,7 +396,7 @@ pub fn parse_yahoo_extra_meta(json: &str) -> YahooExtraMeta {
         out.day_low = meta.get("regularMarketDayLow").and_then(|x| x.as_f64());
         out.fifty_two_week_high = meta.get("fiftyTwoWeekHigh").and_then(|x| x.as_f64());
         out.fifty_two_week_low = meta.get("fiftyTwoWeekLow").and_then(|x| x.as_f64());
-        out.volume = meta.get("regularMarketVolume").and_then(|x| x.as_u64());
+        out.volume = meta.get("regularMarketVolume").and_then(|x| x.as_u64()).filter(|&v| v > 0);
     }
     if let Some(arr) = res0
         .pointer("/indicators/quote/0/open")
@@ -386,7 +434,12 @@ pub async fn fetch_yahoo_chart_range(
     }
 
     let body = resp.text().await.map_err(|e| KtermError::Parse(e.to_string()))?;
-    let chart = parse_yahoo_chart(&body, symbol, name_ko)?;
+    let mut chart = parse_yahoo_chart(&body, symbol, name_ko)?;
+    if let Some(pc) = extract_explicit_prev_close(&body) {
+        cache_prev_close(symbol, pc);
+    } else if let Some(cached) = lookup_cached_prev_close(symbol) {
+        apply_prev_close_override(&mut chart, cached);
+    }
     let mut extra = parse_yahoo_extra_meta(&body);
     // 등락률 기준 통일: extra.prev_close도 chart.prev_close와 일치시킴
     if chart.prev_close > 0.0 {
@@ -485,5 +538,70 @@ mod tests {
         let reg_chart = parse_yahoo_chart_at(json, "TSLA", "테슬라", reg_ts).unwrap();
         assert_eq!(reg_chart.quote.price, 250.0);
         assert_eq!(reg_chart.quote.session.as_deref(), Some("REG"));
+    }
+}
+
+#[cfg(test)]
+mod prev_close_unification_tests {
+    use super::*;
+
+    #[test]
+    fn test_board_url_uses_5d_1h_for_previous_close() {
+        let u = yahoo_chart_url("SPY");
+        assert!(u.contains("interval=1h&range=5d"), "unexpected board url: {}", u);
+    }
+
+    #[test]
+    fn test_board_and_detail_previous_close_match() {
+        let board_json = r#"{
+          "chart": {
+            "result": [{
+              "meta": {
+                "currency": "USD",
+                "regularMarketPrice": 727.39,
+                "previousClose": 716.803,
+                "chartPreviousClose": 705.29,
+                "dataGranularity": "1h",
+                "regularMarketTime": 1700000000,
+                "regularMarketVolume": 99914002
+              },
+              "timestamp": [1699990000, 1700000000],
+              "indicators": { "quote": [{ "close": [727.31, 727.39] }] }
+            }],
+            "error": null
+          }
+        }"#;
+        let detail_1m_json = r#"{
+          "chart": {
+            "result": [{
+              "meta": {
+                "currency": "USD",
+                "regularMarketPrice": 727.39,
+                "chartPreviousClose": 730.20,
+                "dataGranularity": "1d",
+                "regularMarketTime": 1700000000,
+                "regularMarketVolume": 0
+              },
+              "timestamp": [1699900000, 1700000000],
+              "indicators": { "quote": [{ "close": [719.14, 727.39] }] }
+            }],
+            "error": null
+          }
+        }"#;
+        let b = parse_yahoo_chart_at(board_json, "SPY_TEST_UNIFY", "SPY", 1700000000).unwrap();
+        let pc = extract_explicit_prev_close(board_json).expect("explicit previousClose");
+        cache_prev_close("SPY_TEST_UNIFY", pc);
+        let mut d = parse_yahoo_chart_at(detail_1m_json, "SPY_TEST_UNIFY", "SPY", 1700000000).unwrap();
+        if extract_explicit_prev_close(detail_1m_json).is_none() {
+            if let Some(cached) = lookup_cached_prev_close("SPY_TEST_UNIFY") {
+                apply_prev_close_override(&mut d, cached);
+            }
+        }
+        assert!((b.prev_close - 716.803).abs() < 1e-6);
+        assert!((d.prev_close - 716.803).abs() < 1e-6);
+        assert!((b.quote.change_pct - d.quote.change_pct).abs() < 1e-6);
+
+        let extra = parse_yahoo_extra_meta(detail_1m_json);
+        assert_eq!(extra.volume, None);
     }
 }

@@ -151,7 +151,7 @@ class QuoteAdapter(
         holder.tvChangePct.text = Formatters.formatChangePct(item.changePct)
         holder.tvChangePct.setTextColor(chgColor)
 
-        val volText = Formatters.formatVolumeCompact(item.volume, item.currency)
+        val volText = Formatters.formatVolumeCompact(item.volume, item.currency, item.symbol)
         holder.tvVolume.text = volText.ifEmpty { "-" }
 
         val pinned = isPinnedFn(item.symbol)

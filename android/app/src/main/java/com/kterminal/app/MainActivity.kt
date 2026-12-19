@@ -76,6 +76,7 @@ class MainActivity : AppCompatActivity() {
         val per: String,
         val pbr: String,
         val mcap: String,
+        val dividend: String = "-",
         val range52: String,
         val news: List<NewsItemUi>,
         val parseError: Boolean = false
@@ -941,7 +942,7 @@ class MainActivity : AppCompatActivity() {
         if (quadModeOn) {
             refreshQuadGrid(forceFetch = (System.currentTimeMillis() - lastQuadFetchMs) >= 60_000L)
         }
-        tvUpdatedAt.text = "K-TERMINAL v1.1 | " + timeFmt.format(Date()) + " KST"
+        tvUpdatedAt.text = "K-TERMINAL v1.1.1 | " + timeFmt.format(Date()) + " KST"
     }
 
     private fun renderWeiList() {
@@ -1194,6 +1195,7 @@ class MainActivity : AppCompatActivity() {
             var per = "-"
             var pbr = "-"
             var mcap = "-"
+            var dividend = "-"
             var range52 = "-"
             val metricsArr = root.optJSONArray("metrics")
             if (metricsArr != null) {
@@ -1205,6 +1207,7 @@ class MainActivity : AppCompatActivity() {
                         "PER" -> per = value
                         "PBR" -> pbr = value
                         "MCAP" -> mcap = value
+                        "DIV" -> dividend = value
                         "52W" -> range52 = value
                     }
                 }
@@ -1228,6 +1231,7 @@ class MainActivity : AppCompatActivity() {
                 per = per,
                 pbr = pbr,
                 mcap = mcap,
+                dividend = dividend,
                 range52 = range52,
                 news = news
             )
@@ -1289,8 +1293,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         tvDesPer.text = data.per
-        tvDesPbr.text = data.pbr
-        tvDesMcap.text = data.mcap
+        tvDesPbr.text = if (data.pbr == "-" && data.dividend != "-") "배당 " + data.dividend else data.pbr
+        tvDesMcap.text = Formatters.formatMarketCapDisplay(data.mcap, data.currency, krwModeOn, usdKrwRate)
         tvDes52w.text = data.range52
 
         symbolHeadlines = data.news

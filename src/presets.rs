@@ -74,6 +74,7 @@ pub const GUIDE_PER: &str = "주가를 주당순이익으로 나눈 값, 낮을�
 pub const GUIDE_PBR: &str = "시가총액을 자기자본으로 나눈 값, 1 미만이면 자산 대비 저평가";
 pub const GUIDE_EPS: &str = "기업이 주식 1주당 벌어들인 순이익, 높을수록 수익성 우수";
 pub const GUIDE_MCAP: &str = "현재 주가에 전체 발행 주식 수를 곱한 기업의 시장 규모";
+pub const GUIDE_DIV: &str = "주가 대비 연간 현금배당금 비율(배당수익률)";
 pub const GUIDE_52W: &str = "최근 52주 최저가와 최고가 사이에서 현재 주가의 위치";
 pub const GUIDE_VOL: &str = "당일 체결된 거래 수량, 시장 참여도와 유동성을 반영";
 pub const GUIDE_PREV: &str = "직전 거래일 정규장 마감 종가, 등락률 산출 기준 가격";
@@ -86,6 +87,7 @@ pub fn metric_guide(code: &str) -> Option<&'static str> {
         "PBR" => Some(GUIDE_PBR),
         "EPS" => Some(GUIDE_EPS),
         "MCAP" => Some(GUIDE_MCAP),
+        "DIV" => Some(GUIDE_DIV),
         "52W" => Some(GUIDE_52W),
         "VOL" => Some(GUIDE_VOL),
         "PREV" => Some(GUIDE_PREV),

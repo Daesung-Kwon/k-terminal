@@ -1647,7 +1647,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
-                android:text="K-TERMINAL v1.1 | --:--:-- KST"
+                android:text="K-TERMINAL v1.1.1 | --:--:-- KST"
                 android:textColor="@color/kt_text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -1703,7 +1703,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:fontFamily="monospace"
-                    android:text="K-TERMINAL v1.1 빠른 시작 (3줄 가이드)"
+                    android:text="K-TERMINAL v1.1.1 빠른 시작 (3줄 가이드)"
                     android:textColor="@color/kt_amber"
                     android:textSize="13.5sp"
                     android:textStyle="bold" />

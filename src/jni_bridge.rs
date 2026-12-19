@@ -121,6 +121,24 @@ fn format_price_val(price: f64, currency: &str) -> String {
     }
 }
 
+fn format_volume_for_symbol(v: u64, currency: &str, symbol: &str) -> String {
+    if v == 0 {
+        return "-".to_string();
+    }
+    let upper = symbol.to_ascii_uppercase();
+    if let Some(coin) = upper.strip_prefix("KRW-") {
+        let base = if v >= 100_000_000 {
+            format!("{:.1}억", v as f64 / 100_000_000.0)
+        } else if v >= 10_000 {
+            format!("{:.1}만", v as f64 / 10_000.0)
+        } else {
+            format_commas(v)
+        };
+        return format!("{} {}", base, coin);
+    }
+    format_volume_compact(v, currency)
+}
+
 fn format_volume_compact(v: u64, currency: &str) -> String {
     if currency.eq_ignore_ascii_case("KRW") {
         if v >= 100_000_000 {
@@ -155,10 +173,12 @@ pub fn build_metrics(
         ),
         _ => "-".to_string(),
     };
+    let symbol = quote.map(|q| q.symbol.as_str()).unwrap_or("");
     let vol = extra
         .volume
-        .or_else(|| quote.and_then(|q| q.volume))
-        .map(|v| format_volume_compact(v, currency))
+        .filter(|&v| v > 0)
+        .or_else(|| quote.and_then(|q| q.volume).filter(|&v| v > 0))
+        .map(|v| format_volume_for_symbol(v, currency, symbol))
         .unwrap_or_else(|| "-".to_string());
     let prev = extra
         .prev_close
@@ -189,6 +209,7 @@ pub fn build_metrics(
         ("PBR", "PBR", fund.pbr.clone().unwrap_or_else(|| "-".to_string())),
         ("EPS", "EPS", fund.eps.clone().unwrap_or_else(|| "-".to_string())),
         ("MCAP", "시총", fund.market_cap.clone().unwrap_or_else(|| "-".to_string())),
+        ("DIV", "배당", fund.dividend_yield.clone().unwrap_or_else(|| "-".to_string())),
         ("52W", "52주 범위", w52),
         ("VOL", "거래량", vol),
         ("PREV", "전일종가", prev),
@@ -612,6 +633,7 @@ mod tests {
             pbr: Some("1.1배".into()),
             eps: Some("4,500원".into()),
             market_cap: Some("350조".into()),
+                    dividend_yield: None,
         };
         let quote = Quote {
             symbol: "005930.KS".into(),
@@ -627,11 +649,64 @@ mod tests {
             session: None,
         };
         let metrics = build_metrics(&extra, &fund, Some(&quote));
-        assert_eq!(metrics.len(), 8);
+        assert_eq!(metrics.len(), 9);
         assert_eq!(metrics[0].code, "PER");
         assert_eq!(metrics[0].value, "12.3배");
         assert!(!metrics[0].guide_ko.starts_with("PER:"));
-        assert_eq!(metrics[5].code, "VOL");
-        assert_eq!(metrics[5].value, "1234.6만");
+        assert_eq!(metrics[6].code, "VOL");
+        assert_eq!(metrics[6].value, "1234.6만");
+    }
+}
+
+#[cfg(test)]
+mod metrics_v111_tests {
+    use super::*;
+
+    #[test]
+    fn test_build_metrics_div_fx_zero_vol_and_crypto_unit() {
+        let fx_q = Quote {
+            symbol: "KRW=X".to_string(),
+            name_ko: "원/달러".to_string(),
+            price: 1347.0,
+            change: 7.14,
+            change_pct: 0.53,
+            currency: "KRW".to_string(),
+            delayed: true,
+            updated_ts: 0,
+            volume: Some(0),
+            sparkline: vec![],
+            session: None,
+        };
+        let extra_zero = YahooExtraMeta {
+            volume: Some(0),
+            ..Default::default()
+        };
+        let m_fx = build_metrics(&extra_zero, &Fundamentals::default(), Some(&fx_q));
+        assert_eq!(m_fx.iter().find(|x| x.code == "VOL").unwrap().value, "-");
+
+        let btc_q = Quote {
+            symbol: "KRW-BTC".to_string(),
+            name_ko: "비트코인".to_string(),
+            price: 130_000_000.0,
+            change: 1_000_000.0,
+            change_pct: 0.77,
+            currency: "KRW".to_string(),
+            delayed: false,
+            updated_ts: 0,
+            volume: Some(2345),
+            sparkline: vec![],
+            session: None,
+        };
+        let fund = Fundamentals {
+            per: Some("15.06배".into()),
+            pbr: Some("12.74배".into()),
+            eps: Some("9.38".into()),
+            market_cap: Some("3조 3,893억 USD".into()),
+            dividend_yield: Some("0.73%".into()),
+        };
+        let m_btc = build_metrics(&YahooExtraMeta::default(), &fund, Some(&btc_q));
+        assert_eq!(m_btc.iter().find(|x| x.code == "VOL").unwrap().value, "2,345 BTC");
+        assert_eq!(m_btc.iter().find(|x| x.code == "DIV").unwrap().value, "0.73%");
+        assert!(!m_btc.iter().find(|x| x.code == "DIV").unwrap().guide_ko.is_empty());
     }
 }

@@ -214,7 +214,7 @@ class DetailActivity : AppCompatActivity() {
             tvOhlcHigh.text = formatOptNum(root, "day_high", currency)
             tvOhlcLow.text = formatOptNum(root, "day_low", currency)
             tvOhlcPrev.text = prevClose?.let { Formatters.formatPrice(it, currency) } ?: "-"
-            tvOhlcVol.text = Formatters.formatVolumeCompact(vol, currency).ifEmpty { "-" }
+            tvOhlcVol.text = Formatters.formatVolumeCompact(vol, currency, symbol).ifEmpty { "-" }
 
             val candlesArr = root.optJSONArray("candles")
             if (candlesArr != null && candlesArr.length() >= 2) {
@@ -252,7 +252,7 @@ class DetailActivity : AppCompatActivity() {
             renderRelatedNews(root.optJSONArray("news"))
 
             val ramMb = (Debug.getPss() / 1024L).coerceAtLeast(1L)
-            tvDetailStatus.text = "| $symbol ($currentRange) | GP / DES / CN | RAM ${ramMb}MB | K-TERMINAL v1.0.1"
+            tvDetailStatus.text = "| $symbol ($currentRange) | GP / DES / CN | RAM ${ramMb}MB | K-TERMINAL v1.1.1"
         } catch (_: Exception) {
             tvChartStatus.visibility = View.VISIBLE
             tvChartStatus.text = "상세 데이터 파싱 오류"
@@ -272,8 +272,14 @@ class DetailActivity : AppCompatActivity() {
         val items = mutableListOf<Triple<String, String, String>>()
         for (i in 0 until metricsArr.length()) {
             val m = metricsArr.optJSONObject(i) ?: continue
-            val label = m.optString("label_ko", m.optString("code"))
-            val value = m.optString("value", "-")
+            val code = m.optString("code", "").uppercase()
+            val label = m.optString("label_ko", code)
+            val rawVal = m.optString("value", "-")
+            val value = if (code == "MCAP") {
+                Formatters.formatMarketCapDisplay(rawVal, lastCurrency, krwMode, usdKrw)
+            } else {
+                rawVal
+            }
             val guide = m.optString("guide_ko", "")
             items.add(Triple(label, value, guide))
         }

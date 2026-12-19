@@ -133,8 +133,18 @@ object Formatters {
         }
     }
 
-    fun formatVolumeCompact(volume: Long?, currency: String): String {
+    fun formatVolumeCompact(volume: Long?, currency: String, symbol: String = ""): String {
         if (volume == null || volume <= 0L) return ""
+        val upperSym = symbol.uppercase()
+        if (upperSym.startsWith("KRW-")) {
+            val coin = upperSym.removePrefix("KRW-")
+            val base = when {
+                volume >= 100_000_000L -> String.format("%.1f억", volume / 100_000_000.0)
+                volume >= 10_000L -> String.format("%.1f만", volume / 10_000.0)
+                else -> krwFmt.format(volume)
+            }
+            return "$base $coin"
+        }
         return if (currency.equals("KRW", ignoreCase = true)) {
             when {
                 volume >= 100_000_000L -> String.format("%.1f억", volume / 100_000_000.0)
@@ -149,6 +159,55 @@ object Formatters {
                 else -> krwFmt.format(volume)
             }
         }
+    }
+
+    fun formatMarketCapDisplay(rawMcap: String, currency: String, krwMode: Boolean, usdKrw: Double): String {
+        val s = rawMcap.trim()
+        if (s.isEmpty() || s == "-") return "-"
+        val isUsdVal = s.contains("USD", ignoreCase = true) || s.startsWith("$") ||
+            (currency.equals("USD", ignoreCase = true) && !s.contains("원"))
+        if (!krwMode || usdKrw <= 0.0 || !isUsdVal) {
+            return s
+        }
+        val usdAmount = parseUsdMarketCap(s) ?: return s
+        val krwAmount = usdAmount * usdKrw
+        return when {
+            krwAmount >= 1_000_000_000_000.0 -> "₩" + krwFmt.format((krwAmount / 1_000_000_000_000.0).roundToLong()) + "조"
+            krwAmount >= 100_000_000.0 -> "₩" + krwFmt.format((krwAmount / 100_000_000.0).roundToLong()) + "억"
+            else -> "₩" + krwFmt.format(krwAmount.roundToLong())
+        }
+    }
+
+    private fun parseUsdMarketCap(s: String): Double? {
+        val cleaned = s.replace(",", "").replace("USD", "", ignoreCase = true).replace("$", "").trim()
+        if (cleaned.contains("조") || cleaned.contains("억")) {
+            var total = 0.0
+            var matched = false
+            val joMatch = Regex("""([0-9]+(?:\.[0-9]+)?)\s*조""").find(cleaned)
+            if (joMatch != null) {
+                total += (joMatch.groupValues[1].toDoubleOrNull() ?: 0.0) * 1_000_000_000_000.0
+                matched = true
+            }
+            val eokMatch = Regex("""([0-9]+(?:\.[0-9]+)?)\s*억""").find(cleaned)
+            if (eokMatch != null) {
+                total += (eokMatch.groupValues[1].toDoubleOrNull() ?: 0.0) * 100_000_000.0
+                matched = true
+            }
+            return if (matched && total > 0.0) total else null
+        }
+        val suffixMatch = Regex("""^([0-9]+(?:\.[0-9]+)?)\s*([TBMK])$""", RegexOption.IGNORE_CASE).find(cleaned)
+        if (suffixMatch != null) {
+            val num = suffixMatch.groupValues[1].toDoubleOrNull() ?: return null
+            val mult = when (suffixMatch.groupValues[2].uppercase()) {
+                "T" -> 1_000_000_000_000.0
+                "B" -> 1_000_000_000.0
+                "M" -> 1_000_000.0
+                "K" -> 1_000.0
+                else -> 1.0
+            }
+            return num * mult
+        }
+        return null
     }
 
 
