@@ -60,11 +60,21 @@ object DetailPopup {
 
     private fun color(a: Activity, id: Int) = ContextCompat.getColor(a, id)
 
-    private fun openUrl(a: Activity, url: String) {
-        if (url.isBlank()) return
-        try {
-            a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url.trim())))
+    private fun openUrl(a: Activity, url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return false
+        return try {
+            a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)))
+            true
         } catch (_: Exception) {
+            // 브라우저가 없거나 실행 실패 시: 링크를 클립보드에 복사하고 토스트로 안내 (v1.3.1)
+            try {
+                val cm = a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("K-Terminal Link", trimmed))
+            } catch (_: Exception) {
+            }
+            android.widget.Toast.makeText(a, "열 수 있는 브라우저가 없어 링크를 복사했습니다", android.widget.Toast.LENGTH_SHORT).show()
+            false
         }
     }
 
@@ -170,8 +180,9 @@ object DetailPopup {
             alpha = if (enabled) 1f else 0.4f
             if (!enabled) setTextColor(color(a, R.color.kt_text_secondary))
             setOnClickListener {
-                openUrl(a, url)
-                dialog.dismiss()
+                if (openUrl(a, url)) {
+                    dialog.dismiss()
+                }
             }
         }
 
