@@ -54,6 +54,15 @@ pub struct NewsItem {
     pub pub_date: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pub_ts: Option<i64>,
+    /// v1.2.1 기사 상세 팝업용 RSS 요약 (없으면 "")
+    #[serde(default)]
+    pub summary: String,
+    /// v1.2.1 기사 원문 링크 (없으면 "")
+    #[serde(default)]
+    pub link: String,
+    /// v1.2.1 언론사명 (없으면 "")
+    #[serde(default)]
+    pub source: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

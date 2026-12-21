@@ -323,9 +323,9 @@ class CandleChartView @JvmOverloads constructor(
         var minP = rawCandleMin
         var maxP = rawCandleMax
 
-        // ±40% Y-axis distortion guard relative to candle low/high
-        val lowerLimit = rawCandleMin * 0.60
-        val upperLimit = rawCandleMax * 1.40
+        // ±5% Y-axis distortion guard relative to candle low/high (v1.2.1 CDO: 원거리 레벨은 엣지 배지로)
+        val lowerLimit = rawCandleMin * 0.95
+        val upperLimit = rawCandleMax * 1.05
 
         for (lvl in activeOverlayLevels) {
             val p = lvl.price
@@ -557,7 +557,7 @@ class CandleChartView @JvmOverloads constructor(
             }
         }
 
-        // Top edge badges for > +40% out-of-range levels (next to MA legend, zero allocation)
+        // Top edge badges for > +5% out-of-range levels (next to MA legend, zero allocation)
         if (topBadgeCount > 0) {
             var bx = ma20StartX + 44f * density
             val bTop = 2f * density
@@ -578,7 +578,7 @@ class CandleChartView @JvmOverloads constructor(
             }
         }
 
-        // Bottom edge badges for < -40% out-of-range levels (bottom-left of price plot, zero allocation)
+        // Bottom edge badges for < -5% out-of-range levels (bottom-left of price plot, zero allocation)
         if (botBadgeCount > 0) {
             var bx = padLeft + 2f * density
             val bBot = botY - 2f * density

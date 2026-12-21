@@ -50,6 +50,7 @@ class DetailActivity : AppCompatActivity() {
     private lateinit var tvDetailLensSummary: TextView
     private lateinit var tvDetailLensMeta: TextView
     private lateinit var btnDetailLensSource: TextView
+    private lateinit var btnDetailLensDetail: TextView
     private var detailLensPresets: List<ChartPreset> = emptyList()
     private var detailLensIndex: Int = -1
     private var initialLensOn: Boolean = false
@@ -100,6 +101,7 @@ class DetailActivity : AppCompatActivity() {
         tvDetailLensSummary = findViewById(R.id.tvDetailLensSummary)
         tvDetailLensMeta = findViewById(R.id.tvDetailLensMeta)
         btnDetailLensSource = findViewById(R.id.btnDetailLensSource)
+        btnDetailLensDetail = findViewById(R.id.btnDetailLensDetail)
         initialLensOn = intent.getBooleanExtra("extra_lens_on", false)
         tvChartStatus = findViewById(R.id.tvChartStatus)
         tvOhlcOpen = findViewById(R.id.tvOhlcOpen)
@@ -140,6 +142,12 @@ class DetailActivity : AppCompatActivity() {
         }
         updateRangeButtons()
         btnDetailLens.setOnClickListener { toggleDetailLens() }
+        val openDetailLensPopup = View.OnClickListener {
+            val preset = detailLensPresets.getOrNull(detailLensIndex) ?: return@OnClickListener
+            DetailPopup.showLensDetail(this, preset, lastCurrency)
+        }
+        detailLensBar.setOnClickListener(openDetailLensPopup)
+        btnDetailLensDetail.setOnClickListener(openDetailLensPopup)
         btnDetailLensSource.setOnClickListener {
             val preset = detailLensPresets.getOrNull(detailLensIndex) ?: return@setOnClickListener
             if (preset.sourceUrl.isNotEmpty()) {
@@ -497,6 +505,13 @@ class DetailActivity : AppCompatActivity() {
             val title = n.optString("title", "").trim()
             val pubDate = n.optString("pub_date", "").trim()
             if (title.isEmpty()) continue
+            val newsUi = NewsItemUi(
+                title = title,
+                pubDate = pubDate,
+                summary = n.optString("summary", "").trim(),
+                link = n.optString("link", "").trim(),
+                source = n.optString("source", "").trim()
+            )
 
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -523,6 +538,8 @@ class DetailActivity : AppCompatActivity() {
             }
             row.addView(tvTime)
             row.addView(tvTitle)
+            row.isClickable = true
+            row.setOnClickListener { DetailPopup.showNewsDetail(this, newsUi) }
             newsContainer.addView(row)
 
             if (i < count - 1) {
@@ -546,5 +563,7 @@ class DetailActivity : AppCompatActivity() {
     private fun updateAlertBtnLabel() {
         val cnt = AlertStore.loadRules(this).count { it.symbol.equals(symbol, ignoreCase = true) }
         btnAlertDetail.text = if (cnt > 0) "ALRT($cnt)" else "ALRT"
+        // v1.2.1 CDO: 비활성 ALRT는 중립 테두리(#2F3336), 경보 설정 시에만 앰버
+        btnAlertDetail.setBackgroundResource(if (cnt > 0) R.drawable.bg_fn_key_on else R.drawable.bg_fn_key_off)
     }
 }

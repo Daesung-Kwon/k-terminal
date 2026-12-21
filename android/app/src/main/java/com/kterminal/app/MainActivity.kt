@@ -211,6 +211,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvGpLensSummary: TextView
     private lateinit var tvGpLensMeta: TextView
     private lateinit var btnGpLensSource: TextView
+    private lateinit var btnGpLensDetail: TextView
     private var gpLensPresets: List<ChartPreset> = emptyList()
     private var gpLensIndex: Int = -1
     private var pendingLensOn: Boolean = false
@@ -329,6 +330,7 @@ class MainActivity : AppCompatActivity() {
         tvGpLensSummary = findViewById(R.id.tvGpLensSummary)
         tvGpLensMeta = findViewById(R.id.tvGpLensMeta)
         btnGpLensSource = findViewById(R.id.btnGpLensSource)
+        btnGpLensDetail = findViewById(R.id.btnGpLensDetail)
         tvGpStatus = findViewById(R.id.tvGpStatus)
         tvDesPer = findViewById(R.id.tvDesPer)
         tvDesPbr = findViewById(R.id.tvDesPbr)
@@ -749,6 +751,14 @@ class MainActivity : AppCompatActivity() {
         }
         updateGpRangeHighlight()
         btnGpLens.setOnClickListener { toggleGpLens() }
+        // v1.2.1: 렌즈 ON 상태 하단 인사이트 바 탭 시 상세 팝업
+        val openGpLensDetail = View.OnClickListener {
+            val preset = gpLensPresets.getOrNull(gpLensIndex) ?: return@OnClickListener
+            val cur = allQuotesBySymbol[selectedSymbol]?.currency ?: ""
+            DetailPopup.showLensDetail(this, preset, cur)
+        }
+        gpLensBar.setOnClickListener(openGpLensDetail)
+        btnGpLensDetail.setOnClickListener(openGpLensDetail)
         btnGpLensSource.setOnClickListener {
             val preset = gpLensPresets.getOrNull(gpLensIndex) ?: return@setOnClickListener
             if (preset.sourceUrl.isNotEmpty()) {
@@ -1449,6 +1459,10 @@ class MainActivity : AppCompatActivity() {
                 visibility = View.GONE
             }
             newsWireContainer.addView(div)
+            row.setOnClickListener {
+                val bound = row.tag as? NewsItemUi ?: return@setOnClickListener
+                DetailPopup.showNewsDetail(this, bound)
+            }
             newsRowHolders.add(NewsRowHolder(row, div, tvTime, tvTag, tvHeadline))
         }
     }
@@ -1487,6 +1501,8 @@ class MainActivity : AppCompatActivity() {
                 h.tvTime.text = Formatters.formatWireTime(item.pubDate)
                 h.tvTag.text = tagText
                 h.tvHeadline.text = item.title
+                h.row.tag = item
+                h.row.isClickable = true
                 h.row.visibility = View.VISIBLE
                 h.divider.visibility = if (i < count - 1) View.VISIBLE else View.GONE
             } else {
@@ -1534,7 +1550,15 @@ class MainActivity : AppCompatActivity() {
             val o = arr.optJSONObject(i) ?: continue
             val title = o.optString("title", "").trim()
             if (title.isEmpty()) continue
-            list.add(NewsItemUi(title = title, pubDate = o.optString("pub_date", "").trim()))
+            list.add(
+                NewsItemUi(
+                    title = title,
+                    pubDate = o.optString("pub_date", "").trim(),
+                    summary = o.optString("summary", "").trim(),
+                    link = o.optString("link", "").trim(),
+                    source = o.optString("source", "").trim()
+                )
+            )
         }
         return list
     }

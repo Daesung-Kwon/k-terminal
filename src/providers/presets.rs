@@ -330,5 +330,23 @@ mod tests {
         let fb2 = parse_or_fallback_json(r#"{"schema_version":"1.0","updated_at":"","presets":[]}"#);
         assert_eq!(fb2.presets.len(), 5);
     }
-}
 
+    #[test]
+    fn test_neutral_stance_and_author_name_parsing() {
+        let raw = r###"{"schema_version":"1.0","updated_at":"2026-12-21T10:47:00+09:00","presets":[
+          {"id":"n1","ticker":"BTC","stance":"neutral","title_ko":"중립 관점","summary_ko":"방향성 확인 전 관망","indicators":["RSI"],"levels":[],
+           "author_handle":"@neutral_author","author_name":"Neutral Author","posted_at_kst":"2026-12-20 09:00 KST","source_url":"https://x.com/neutral_author/status/1"},
+          {"id":"n2","ticker":"TSLA","stance":"bull","title_ko":"이름 없음","summary_ko":"작성자 이름 없음",
+           "author_handle":"@noname","posted_at_kst":"2026-12-20 09:00 KST","source_url":""}
+        ]}"###;
+        let feed = parse_or_fallback_json(raw);
+        assert_eq!(feed.presets.len(), 2);
+        assert_eq!(feed.presets[0].stance, "neutral");
+        assert_eq!(feed.presets[0].author_name, "Neutral Author");
+        // author_name 누락 시 빈 문자열 (UI에서 author_handle 폴백)
+        assert_eq!(feed.presets[1].author_name, "");
+        assert_eq!(feed.presets[1].author_handle, "@noname");
+        let json = serde_json::to_string(&feed).unwrap();
+        assert!(json.contains("\"author_name\":\"Neutral Author\""));
+    }
+}

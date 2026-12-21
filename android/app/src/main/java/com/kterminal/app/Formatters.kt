@@ -22,7 +22,10 @@ data class QuoteItem(
 
 data class NewsItemUi(
     val title: String,
-    val pubDate: String
+    val pubDate: String,
+    val summary: String = "",
+    val link: String = "",
+    val source: String = ""
 )
 
 data class SearchResultItem(

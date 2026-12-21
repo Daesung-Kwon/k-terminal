@@ -452,6 +452,21 @@
                     android:textSize="10.5sp" />
 
                 <TextView
+                    android:id="@+id/btnDetailLensDetail"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="monospace"
+                    android:gravity="center_vertical"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="5dp"
+                    android:text="[상세]"
+                    android:textColor="@color/kt_text_body"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
                     android:id="@+id/btnDetailLensSource"
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
