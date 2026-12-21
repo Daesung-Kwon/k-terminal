@@ -663,7 +663,7 @@
             android:layout_weight="1"
             android:fontFamily="monospace"
             android:paddingStart="8dp"
-            android:text="| GP / DES / CN | K-TERMINAL v1.2"
+            android:text="| GP / DES / CN | K-TERMINAL v1.2.1"
             android:textColor="@color/kt_text_secondary"
             android:textSize="11sp" />
     </LinearLayout>

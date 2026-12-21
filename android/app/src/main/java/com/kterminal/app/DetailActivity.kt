@@ -352,7 +352,7 @@ class DetailActivity : AppCompatActivity() {
             renderRelatedNews(root.optJSONArray("news"))
 
             val ramMb = (Debug.getPss() / 1024L).coerceAtLeast(1L)
-            tvDetailStatus.text = "| $symbol ($currentRange) | GP / DES / CN | RAM ${ramMb}MB | K-TERMINAL v1.2"
+            tvDetailStatus.text = "| $symbol ($currentRange) | GP / DES / CN | RAM ${ramMb}MB | K-TERMINAL v${BuildConfig.VERSION_NAME}"
         } catch (_: Exception) {
             tvChartStatus.visibility = View.VISIBLE
             tvChartStatus.text = "상세 데이터 파싱 오류"

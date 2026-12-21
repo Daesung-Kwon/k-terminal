@@ -1044,7 +1044,7 @@ class MainActivity : AppCompatActivity() {
         if (quadModeOn) {
             refreshQuadGrid(forceFetch = (System.currentTimeMillis() - lastQuadFetchMs) >= 60_000L)
         }
-        tvUpdatedAt.text = "K-TERMINAL v1.2 | " + timeFmt.format(Date()) + " KST"
+        tvUpdatedAt.text = "K-TERMINAL v${BuildConfig.VERSION_NAME} | " + timeFmt.format(Date()) + " KST"
     }
 
     private fun renderWeiList() {

@@ -1759,7 +1759,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
-                android:text="K-TERMINAL v1.2 | --:--:-- KST"
+                android:text="K-TERMINAL v1.2.1 | --:--:-- KST"
                 android:textColor="@color/kt_text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
