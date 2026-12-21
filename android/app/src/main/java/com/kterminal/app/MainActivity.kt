@@ -1749,7 +1749,8 @@ class MainActivity : AppCompatActivity() {
         renderFxMatrix()
         allQuotesBySymbol[selectedSymbol.uppercase(Locale.US)]?.let { q ->
             tvGpPrice.text = Formatters.formatPriceDisplay(q.price, q.currency, krwModeOn, usdKrwRate)
-            tvGpChange.text = Formatters.formatChangeFullDisplay(q.change, q.changePct, q.currency, krwModeOn, usdKrwRate)
+            // v1.3.0 r2: 차트 헤더 등락은 상세 갱신과 동일하게 ▲ +등락률% 형식 유지 (KRW 전환 직후 잘림 방지)
+            tvGpChange.text = Formatters.formatChangePct(q.changePct)
         }
         if (quadModeOn) {
             updateQuadHeadersInPlace()

@@ -158,7 +158,7 @@ object PositionDialog {
             topMargin = dp(a, 4f)
         })
         content.addView(
-            tv(a, "이 기기에만 저장 · 외부 전송 없음", 10f, secondary),
+            tv(a, "이 기기에만 저장, 외부 전송 없음", 10f, secondary),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -180,7 +180,7 @@ object PositionDialog {
                 isFocusable = true
             }
         if (existing != null) {
-            footer.addView(button("[삭제]", 0xFF3B82F6.toInt(), divider), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(a, 40f)))
+            footer.addView(button("[삭제]", secondary, divider), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(a, 40f)))
             footer.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
         }
         val btnCancel = button("[취소]", body, divider)

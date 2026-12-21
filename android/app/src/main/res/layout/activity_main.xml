@@ -944,23 +944,6 @@
                             android:textSize="10.5sp"
                             android:textStyle="bold"
                             android:visibility="gone" />
-
-                        <TextView
-                            android:id="@+id/btnGpPosition"
-                            android:layout_width="wrap_content"
-                            android:layout_height="24dp"
-                            android:layout_marginStart="4dp"
-                            android:background="@drawable/bg_fn_key_off"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:fontFamily="monospace"
-                            android:gravity="center"
-                            android:paddingStart="6dp"
-                            android:paddingEnd="6dp"
-                            android:text="[내 포지션]"
-                            android:textColor="@color/kt_text_body"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
                     </LinearLayout>
 
                     <View
@@ -1023,6 +1006,28 @@
                             android:paddingEnd="6dp"
                             android:text="52주 —"
                             android:textColor="@color/kt_text_secondary"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <TextView
+                            android:id="@+id/btnGpPosition"
+                            android:layout_width="wrap_content"
+                            android:layout_height="22dp"
+                            android:layout_marginStart="4dp"
+                            android:background="@drawable/bg_fn_key_off"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:text="[내 포지션]"
+                            android:textColor="@color/kt_text_body"
                             android:textSize="10.5sp"
                             android:textStyle="bold" />
                     </LinearLayout>
