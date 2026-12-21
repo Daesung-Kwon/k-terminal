@@ -143,6 +143,7 @@ object Formatters {
             val coin = upperSym.removePrefix("KRW-")
             val base = when {
                 volume >= 100_000_000L -> String.format("%.1f억", volume / 100_000_000.0)
+                volume >= 10_000_000L -> String.format("%d만", volume / 10_000L)
                 volume >= 10_000L -> String.format("%.1f만", volume / 10_000.0)
                 else -> krwFmt.format(volume)
             }
@@ -151,6 +152,7 @@ object Formatters {
         return if (currency.equals("KRW", ignoreCase = true)) {
             when {
                 volume >= 100_000_000L -> String.format("%.1f억", volume / 100_000_000.0)
+                volume >= 10_000_000L -> String.format("%d만", volume / 10_000L)
                 volume >= 10_000L -> String.format("%.1f만", volume / 10_000.0)
                 else -> krwFmt.format(volume)
             }

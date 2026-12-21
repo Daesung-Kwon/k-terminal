@@ -344,6 +344,16 @@ class MainActivity : AppCompatActivity() {
         tvSigRsi = findViewById(R.id.tvSigRsi)
         tvSigMa = findViewById(R.id.tvSigMa)
         tvSig52w = findViewById(R.id.tvSig52w)
+        // v1.3.0 r3: '(3M 조회)' 칩 탭 시 3M 기간으로 자동 전환 (추가 네트워크는 3M 조회 1회뿐)
+        val sigTo3M = View.OnClickListener {
+            if (gpRange != "3M" && (sigRsiNeeds3M || sigMaNeeds3M)) {
+                gpRange = "3M"
+                updateGpRangeHighlight()
+                loadSelectedGpDetail()
+            }
+        }
+        tvSigRsi.setOnClickListener(sigTo3M)
+        tvSigMa.setOnClickListener(sigTo3M)
         btnGpPosition.setOnClickListener {
             val sym = selectedSymbol
             val cur = gpPositionCurrency.ifEmpty { gpDetailCurrency }
@@ -2318,8 +2328,15 @@ class MainActivity : AppCompatActivity() {
     private val posUpColor = 0xFFFF3B30.toInt()
     private val posDownColor = 0xFF3B82F6.toInt()
 
+    private var sigRsiNeeds3M = false
+    private var sigMaNeeds3M = false
+
+    private fun isIntradayGpRange(): Boolean = gpRange == "1D" || gpRange == "1W"
+
     private fun showGpSignalsLoading() {
         val sec = colorSecondary
+        sigRsiNeeds3M = false
+        sigMaNeeds3M = false
         tvSigRsi.text = "RSI —"
         tvSigMa.text = "이평 —"
         tvSig52w.text = "52주 —"
@@ -2333,11 +2350,18 @@ class MainActivity : AppCompatActivity() {
             showGpSignalsLoading()
             return
         }
+        sigRsiNeeds3M = false
+        sigMaNeeds3M = false
         val up = ContextCompat.getColor(this, R.color.kt_up)
         val down = ContextCompat.getColor(this, R.color.kt_down)
         val neutral = 0xFF9CA3AF.toInt()
         val rsi = data.sigRsi
-        if (rsi == null) {
+        if (rsi == null && isIntradayGpRange()) {
+            // 일봉 캐시 미로드: 데이터 부족이 아니라 3M 조회로 안내
+            sigRsiNeeds3M = true
+            tvSigRsi.text = "RSI (3M 조회)"
+            tvSigRsi.setTextColor(colorAmber)
+        } else if (rsi == null) {
             tvSigRsi.text = "RSI 데이터 부족"
             tvSigRsi.setTextColor(colorSecondary)
         } else {
@@ -2351,8 +2375,14 @@ class MainActivity : AppCompatActivity() {
         }
         val label = data.sigMaLabel
         if (data.sigMaTrend.isEmpty() || data.sigMaTrend == "null" || label.isEmpty() || label == "null") {
+          if (isIntradayGpRange()) {
+            sigMaNeeds3M = true
+            tvSigMa.text = "이평 (3M 조회)"
+            tvSigMa.setTextColor(colorAmber)
+          } else {
             tvSigMa.text = "이평 데이터 부족"
             tvSigMa.setTextColor(colorSecondary)
+          }
         } else {
             tvSigMa.text = "이평 " + label
             tvSigMa.setTextColor(
@@ -2400,6 +2430,17 @@ class MainActivity : AppCompatActivity() {
         val krw = isKrwPosition(sym, gpPositionCurrency)
         val sb = StringBuilder("내 평단 ")
         sb.append(formatPosPrice(pos.avgPrice, krw))
+        // v1.3.0 r3: 수량 입력 시 (10주) 형태로 수량 맥락 표기
+        val qtyCtx = pos.qty
+        if (qtyCtx != null && qtyCtx > 0.0) {
+            sb.append(" (")
+            if (kotlin.math.abs(qtyCtx - qtyCtx.toLong().toDouble()) < 1e-9) {
+                sb.append(String.format(Locale.US, "%,d", qtyCtx.toLong()))
+            } else {
+                sb.append(String.format(Locale.US, "%.8f", qtyCtx).trimEnd('0').trimEnd('.'))
+            }
+            sb.append("주)")
+        }
         val cur = gpDetailPrice ?: allQuotesBySymbol[sym.uppercase(Locale.US)]?.price
         if (cur != null && cur > 0.0 && pos.avgPrice > 0.0) {
             val pct = (cur - pos.avgPrice) / pos.avgPrice * 100.0

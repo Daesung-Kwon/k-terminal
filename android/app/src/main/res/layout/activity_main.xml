@@ -593,7 +593,7 @@
                             android:textSize="10sp" />
 
                         <TextView
-                            android:layout_width="54dp"
+                            android:layout_width="62dp"
                             android:layout_height="wrap_content"
                             android:fontFamily="monospace"
                             android:gravity="end"

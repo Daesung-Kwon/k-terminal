@@ -170,6 +170,11 @@ class CandleChartView @JvmOverloads constructor(
         color = colorAmber
     }
     private val tmpRect = RectF()
+    // v1.3.0 r3: 포지션 배지 불투명 다크 배경 (캔들·축 라벨 비침 방지)
+    private val posBadgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xFF0D1014.toInt()
+    }
 
     // v1.3.0 내 포지션 수평선 (평단 앰버 · 목표 빨강 · 손절 파랑). Paint/버퍼 사전 생성, onDraw 할당 0건
     private val posUp = 0xFFFF3B30.toInt()
@@ -233,6 +238,10 @@ class CandleChartView @JvmOverloads constructor(
     private var posTopCount = 0
     private val posBotIdx = IntArray(3)
     private var posBotCount = 0
+    // v1.3.0 r3: 우측 Y축 가격 라벨(상·중·하) 세로 중심·가로 시작 위치 (배지 겹침 회피용, 할당 없음)
+    private val axisLabelCy = FloatArray(3)
+    private val axisLabelLx = FloatArray(3)
+    private val axisLabelW = FloatArray(3)
 
     /** 포지션 수평선 설정. null 또는 0 이하는 미표시. */
     fun setPositionLines(avg: Double?, target: Double?, stop: Double?) {
@@ -574,6 +583,16 @@ class CandleChartView @JvmOverloads constructor(
         canvas.drawText(lblMaxPrice, labelX, padTop + 4f * density, labelPaint)
         canvas.drawText(lblMidPrice, labelX, midY + 4f * density, labelPaint)
         canvas.drawText(lblMinPrice, labelX, botY + 3f * density, labelPaint)
+        val axisHalf = 5.5f * sp
+        axisLabelCy[0] = padTop + 4f * density - axisHalf * 0.7f
+        axisLabelCy[1] = midY + 4f * density - axisHalf * 0.7f
+        axisLabelCy[2] = botY + 3f * density - axisHalf * 0.7f
+        axisLabelLx[0] = labelX
+        axisLabelLx[1] = if (lblMidPrice.isEmpty()) Float.MAX_VALUE else labelX
+        axisLabelLx[2] = labelX
+        axisLabelW[0] = labelPaint.measureText(lblMaxPrice)
+        axisLabelW[1] = labelPaint.measureText(lblMidPrice)
+        axisLabelW[2] = labelPaint.measureText(lblMinPrice)
 
         // Volume section divider & label
         canvas.drawLine(padLeft, volTop, padLeft + plotW, volTop, gridPaint)
@@ -734,6 +753,15 @@ class CandleChartView @JvmOverloads constructor(
                                 if (posInRange[j] && abs(cand - posLabelY[j]) < posPillH + 1f * density) { ok = false; break }
                             }
                         }
+                        if (ok) {
+                            // 배지가 Y축 라벨과 가로로 겹치면 세로로 비켜 배치
+                            val bLeft = (width - 2f * density) - posTextPaint(k).measureText(posLabels[i]) - pillPadH * 2f
+                            for (j in 0 until 3) {
+                                if (bLeft < axisLabelLx[j] + axisLabelW[j] + 2f * density &&
+                                    abs(cand - axisLabelCy[j]) < posPillH * 0.5f + 5.5f * sp + 1f * density
+                                ) { ok = false; break }
+                            }
+                        }
                         if (ok) { best = cand; break }
                     }
                     if (!best.isNaN()) break
@@ -744,11 +772,12 @@ class CandleChartView @JvmOverloads constructor(
                 val tPaint = posTextPaint(k)
                 val lbl = posLabels[i]
                 val tw = tPaint.measureText(lbl)
-                val rx = plotRight - 2f * density
+                // 우측 Y축 여백 끝선에 맞춰 우측 정렬 (캔들 영역 밖)
+                val rx = (width - 2f * density).coerceAtLeast(plotRight)
                 val lx = (rx - tw - pillPadH * 2f).coerceAtLeast(padLeft + 2f * density)
                 val boxTop = (cy - posPillH * 0.5f).coerceIn(padTop + 1f * density, botY - posPillH - 1f * density)
                 tmpRect.set(lx, boxTop, rx, boxTop + posPillH)
-                canvas.drawRect(tmpRect, levelBgPaint)
+                canvas.drawRect(tmpRect, posBadgeBgPaint)
                 canvas.drawRect(tmpRect, posBorderPaint(k))
                 canvas.drawText(lbl, lx + pillPadH, boxTop + posPillH - 3f * density, tPaint)
             }

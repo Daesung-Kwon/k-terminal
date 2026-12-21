@@ -121,7 +121,7 @@ object PositionDialog {
             }
             row.addView(
                 tv(a, label + if (required) " *" else "", 12f, body),
-                LinearLayout.LayoutParams(dp(a, 92f), ViewGroup.LayoutParams.WRAP_CONTENT)
+                LinearLayout.LayoutParams(dp(a, 128f), ViewGroup.LayoutParams.WRAP_CONTENT)
             )
             val et = EditText(a).apply {
                 inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -144,10 +144,12 @@ object PositionDialog {
             return et
         }
 
-        val etAvg = addField("평균단가", existing?.avgPrice, true)
-        addField("보유 수량", existing?.qty, false)
-        addField("목표가", existing?.targetPrice, false)
-        addField("손절가", existing?.stopPrice, false)
+        // v1.3.0 r3: 종목 원통화 단위 명시, 수량 (선택) 표기
+        val curUnit = if (krw) "원" else "USD"
+        val etAvg = addField("평균단가 (" + curUnit + ")", existing?.avgPrice, true)
+        addField("보유 수량 (선택)", existing?.qty, false)
+        addField("목표가 (" + curUnit + ")", existing?.targetPrice, false)
+        addField("손절가 (" + curUnit + ")", existing?.stopPrice, false)
 
         // 고정 높이 안내 라인 (오류 전후 레이아웃 밀림 방지)
         val tvError = tv(a, "", 11f, 0xFFFF3B30.toInt()).apply {
