@@ -5,6 +5,8 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="K-터미널"
         android:supportsRtl="false"
         android:theme="@style/Theme.KTerminal">
