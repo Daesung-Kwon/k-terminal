@@ -1,5 +1,6 @@
 use std::sync::OnceLock;
 pub mod fundamentals;
+pub mod article_preview;
 pub mod news;
 pub mod presets;
 pub mod upbit;

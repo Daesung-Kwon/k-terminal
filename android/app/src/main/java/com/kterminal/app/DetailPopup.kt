@@ -286,7 +286,20 @@ object DetailPopup {
         showSized(a, f.dialog)
     }
 
-    /** 속보 기사 상세 팝업 */
+    /** v1.2.2 RSS 요약이 이 길이 이상이면 네트워크 호출 없이 즉시 표시 */
+    private const val SUMMARY_ENOUGH_CHARS = 80
+    private const val PREVIEW_MIN_HEIGHT_DP = 132f
+
+    private const val LOADING_TEXT = "기사 요약을 불러오는 중입니다..."
+    private const val EXCERPT_NOTE = "도입부 발췌 · 전체 내용은 원문에서 확인"
+    private const val PREVIEW_FAILED_TEXT = "미리보기를 불러오지 못했습니다. 아래 버튼으로 원문을 확인하세요."
+    private const val NO_SUMMARY_TEXT = "요약 정보가 제공되지 않은 기사입니다. 아래 버튼으로 원문을 확인하세요."
+
+    /**
+     * 속보 기사 상세 팝업.
+     * 미리보기 영역은 고정 최소 높이 슬롯 1개(본문 TextView)로 유지하고 텍스트/색만 바꿔
+     * 로딩, 정상, 실패 전환 시 레이아웃 밀림을 막는다. 보조 문구 줄도 항상 자리를 차지한다(INVISIBLE).
+     */
     fun showNewsDetail(a: Activity, item: NewsItemUi) {
         val body0 = color(a, R.color.kt_text_body)
         val primary = color(a, R.color.kt_text_primary)
@@ -305,22 +318,73 @@ object DetailPopup {
         f.body.addView(tv(a, displayTitle, 15f, primary, bold = true).apply {
             setLineSpacing(dp(a, 2f).toFloat(), 1f)
         })
-        val hasSummary = item.summary.isNotBlank()
-        f.body.addView(
-            tv(
-                a,
-                if (hasSummary) item.summary else "요약 정보가 제공되지 않은 기사입니다. 아래 버튼으로 원문을 확인하세요.",
-                13f,
-                if (hasSummary) body0 else secondary
-            ).apply {
-                setLineSpacing(dp(a, 3f).toFloat(), 1f)
-                setPadding(0, dp(a, 10f), 0, 0)
+
+        val summary = item.summary.trim()
+        val link = item.link.trim()
+        val preview = tv(a, "", 13f, body0).apply {
+            setLineSpacing(dp(a, 3f).toFloat(), 1f)
+            setPadding(0, dp(a, 10f), 0, 0)
+            minHeight = dp(a, PREVIEW_MIN_HEIGHT_DP)
+        }
+        f.body.addView(preview)
+        val note = tv(a, EXCERPT_NOTE, 10.5f, secondary).apply {
+            setPadding(0, dp(a, 8f), 0, 0)
+            visibility = View.INVISIBLE
+        }
+        f.body.addView(note)
+
+        // 매일경제 ".." / 연합뉴스 "..." 처럼 발행사가 잘라 보낸 요약은 도입부가 끊겨 있으므로 온디맨드로 보완
+        val truncatedByPublisher = summary.endsWith("..") || summary.endsWith("…")
+        val needsFetch = (summary.length < SUMMARY_ENOUGH_CHARS || truncatedByPublisher) && link.isNotEmpty()
+        if (!needsFetch) {
+            // 즉시 표시: RSS 요약 충분, 또는 링크가 없어 가져올 수 없음
+            if (summary.isNotEmpty()) {
+                preview.text = summary
+                preview.setTextColor(body0)
+            } else {
+                preview.text = NO_SUMMARY_TEXT
+                preview.setTextColor(secondary)
             }
-        )
+        } else {
+            preview.text = LOADING_TEXT
+            preview.setTextColor(secondary)
+            val dialog = f.dialog
+            val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+            dialog.setOnDismissListener { closed.set(true) }
+            Thread({
+                var ok = false
+                var excerpt = ""
+                try {
+                    val json = org.json.JSONObject(CoreBridge.getArticlePreviewJson(link))
+                    ok = json.optBoolean("ok", false)
+                    excerpt = json.optString("excerpt", "").trim()
+                } catch (_: Throwable) {
+                    ok = false
+                }
+                val success = ok && excerpt.isNotEmpty()
+                a.runOnUiThread {
+                    // 팝업이 닫혔거나 화면이 종료된 뒤 도착한 응답은 무시 (크래시 및 누수 방지)
+                    if (closed.get() || !dialog.isShowing || a.isFinishing || a.isDestroyed) return@runOnUiThread
+                    if (success) {
+                        preview.text = excerpt
+                        preview.setTextColor(body0)
+                        note.visibility = View.VISIBLE
+                    } else if (summary.isNotEmpty()) {
+                        // 온디맨드 실패 시 기존 RSS 요약이라도 표시
+                        preview.text = summary
+                        preview.setTextColor(body0)
+                    } else {
+                        preview.text = PREVIEW_FAILED_TEXT
+                        preview.setTextColor(secondary)
+                    }
+                }
+            }, "kterm-article-preview").start()
+        }
 
         f.footer.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
         f.footer.addView(actionButton(a, "[원문 열기]", item.link, f.dialog), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(a, 40f)))
 
         showSized(a, f.dialog)
     }
+
 }

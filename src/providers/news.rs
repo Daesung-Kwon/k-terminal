@@ -86,6 +86,8 @@ pub fn parse_pub_date_ts(raw: &str) -> Option<i64> {
     let s = strip_cdata(raw);
     let tokens: Vec<&str> = s.split_whitespace().collect();
     // Typical: ["Fri,", "18", "Dec", "2026", "11:10:00", "GMT"] or without weekday
+    // "Mon, 21 ..." (분리) 또는 "Mon,21 ..." (요일과 일자가 붙은 형식, 예: 파이낸셜뉴스)
+    let glued_day: Option<&str> = tokens.first().and_then(|t| t.split_once(',')).map(|(_, d)| d).filter(|d| !d.is_empty());
     let start_idx = if tokens.first().map(|t| t.ends_with(',')).unwrap_or(false) {
         1
     } else {
@@ -94,7 +96,10 @@ pub fn parse_pub_date_ts(raw: &str) -> Option<i64> {
     if tokens.len() < start_idx + 4 {
         return None;
     }
-    let day: u32 = tokens[start_idx].parse().ok()?;
+    let day: u32 = match glued_day {
+        Some(d) => d.parse().ok()?,
+        None => tokens[start_idx].parse().ok()?,
+    };
     let month: u32 = parse_month_abbr(tokens[start_idx + 1])?;
     let year: i32 = tokens[start_idx + 2].parse().ok()?;
     let time_parts: Vec<&str> = tokens[start_idx + 3].split(':').collect();
@@ -111,10 +116,11 @@ pub fn parse_pub_date_ts(raw: &str) -> Option<i64> {
     let tz_offset_sec: i64 = match tokens.get(start_idx + 4).copied() {
         Some("GMT") | Some("UTC") | Some("+0000") | None => 0,
         Some("KST") => 9 * 3600,
-        Some(tz) if tz.len() == 5 && (tz.starts_with('+') || tz.starts_with('-')) => {
+        // "+0900" 및 "+09:00"(매일경제) 형식 모두 처리
+        Some(tz) if (tz.len() == 5 || tz.len() == 6) && (tz.starts_with('+') || tz.starts_with('-')) => {
             let sign = if tz.starts_with('-') { -1 } else { 1 };
             let th: i64 = tz[1..3].parse().unwrap_or(0);
-            let tm: i64 = tz[3..5].parse().unwrap_or(0);
+            let tm: i64 = tz[3..].trim_start_matches(':').parse().unwrap_or(0);
             sign * (th * 3600 + tm * 60)
         }
         _ => 0,
@@ -238,12 +244,12 @@ fn decode_numeric_entities(s: &str) -> String {
     out
 }
 
-fn decode_entities(s: &str) -> String {
+pub(crate) fn decode_entities(s: &str) -> String {
     let base = unescape_xml(s).replace("&nbsp;", " ").replace("&#160;", " ");
     decode_numeric_entities(&base)
 }
 
-fn strip_html_tags(s: &str) -> String {
+pub(crate) fn strip_html_tags(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut in_tag = false;
     for c in s.chars() {
@@ -344,7 +350,8 @@ fn parse_news_block(block: &str, idx: usize) -> Option<(usize, NewsItem)> {
         .or_else(|| extract_link_href(block))
         .unwrap_or_default();
     let raw_summary = extract_tag_loose(block, "description")
-        .filter(|s| !s.trim().is_empty())
+        .filter(|s| !strip_cdata(s).trim().is_empty())
+        .or_else(|| extract_tag_loose(block, "content:encoded").filter(|s| !s.trim().is_empty()))
         .or_else(|| extract_tag_loose(block, "summary"))
         .or_else(|| extract_tag_loose(block, "content"))
         .unwrap_or("");
@@ -447,8 +454,92 @@ async fn fetch_rss_cached(
     fetched
 }
 
+/// v1.2.2 직접 원문 링크 + 요약 제공 RSS (2026-12-21 실측 HTTP 200, 유효 XML)
+/// (캐시 키, URL, 언론사명)
+const DIRECT_BOARD_FEEDS: &[(&str, &str, &str)] = &[
+    ("direct:mk_stock", "https://www.mk.co.kr/rss/50200011/", "매일경제"),
+    ("direct:yna_market", "https://www.yna.co.kr/rss/market.xml", "연합뉴스"),
+    ("direct:asiae_stock", "https://www.asiae.co.kr/rss/stock.htm", "아시아경제"),
+    ("direct:cnbc_finance", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664", "CNBC"),
+];
+const BOARD_MAX_ITEMS: usize = 8;
+/// 직접 피드가 충분할 때 Google 뉴스(보조) 항목에 허용하는 최대 칸 수
+const GOOGLE_SUPPLEMENT_SLOTS: usize = 2;
+
+fn dedup_key(item: &NewsItem) -> String {
+    let t = normalize_cmp(&item.title);
+    let src = normalize_cmp(&item.source);
+    if !src.is_empty() {
+        if let Some(stripped) = t.strip_suffix(&format!(" - {}", src)) {
+            return stripped.trim().to_string();
+        }
+    }
+    t
+}
+
+/// 직접 피드 항목을 우선 배치하고, Google 뉴스 항목은 보조(최대 GOOGLE_SUPPLEMENT_SLOTS)로 채운 뒤
+/// 제목 정규화 중복을 제거하고 최신순으로 정렬한다. 직접 피드가 모두 실패하면 Google 뉴스만으로 폴백.
+pub fn merge_board_headlines(direct: Vec<NewsItem>, google: Vec<NewsItem>, max_items: usize) -> Vec<NewsItem> {
+    let mut seen = std::collections::HashSet::new();
+    let mut direct_unique: Vec<NewsItem> = Vec::new();
+    for item in direct {
+        let key = dedup_key(&item);
+        if key.is_empty() || !seen.insert(key) {
+            continue;
+        }
+        direct_unique.push(item);
+    }
+    direct_unique.sort_by(|a, b| b.pub_ts.unwrap_or(i64::MIN).cmp(&a.pub_ts.unwrap_or(i64::MIN)));
+
+    let mut google_unique: Vec<NewsItem> = Vec::new();
+    for item in google {
+        let key = dedup_key(&item);
+        if key.is_empty() || !seen.insert(key) {
+            continue;
+        }
+        google_unique.push(item);
+    }
+    google_unique.sort_by(|a, b| b.pub_ts.unwrap_or(i64::MIN).cmp(&a.pub_ts.unwrap_or(i64::MIN)));
+
+    let mut merged: Vec<NewsItem> = if direct_unique.is_empty() {
+        google_unique
+    } else {
+        let google_slots = GOOGLE_SUPPLEMENT_SLOTS.min(google_unique.len()).min(max_items);
+        let direct_slots = max_items.saturating_sub(google_slots.min(google_unique.len()));
+        let mut m: Vec<NewsItem> = direct_unique.into_iter().take(direct_slots).collect();
+        m.extend(google_unique.into_iter().take(max_items.saturating_sub(m.len())));
+        m
+    };
+    merged.sort_by(|a, b| b.pub_ts.unwrap_or(i64::MIN).cmp(&a.pub_ts.unwrap_or(i64::MIN)));
+    merged.truncate(max_items);
+    merged
+}
+
+async fn fetch_direct_feed(client: &reqwest::Client, key: &str, url: &str, source: &str) -> Vec<NewsItem> {
+    let mut items = fetch_rss_cached(client, key, url, 12).await;
+    for item in items.iter_mut() {
+        if item.source.trim().is_empty() {
+            item.source = source.to_string();
+        }
+    }
+    items
+}
+
 pub async fn fetch_board_headlines(client: &reqwest::Client) -> Vec<NewsItem> {
-    fetch_rss_cached(client, "__board__", BOARD_RSS_URL, 8).await
+    let (mk, yna, asiae, cnbc, google) = tokio::join!(
+        fetch_direct_feed(client, DIRECT_BOARD_FEEDS[0].0, DIRECT_BOARD_FEEDS[0].1, DIRECT_BOARD_FEEDS[0].2),
+        fetch_direct_feed(client, DIRECT_BOARD_FEEDS[1].0, DIRECT_BOARD_FEEDS[1].1, DIRECT_BOARD_FEEDS[1].2),
+        fetch_direct_feed(client, DIRECT_BOARD_FEEDS[2].0, DIRECT_BOARD_FEEDS[2].1, DIRECT_BOARD_FEEDS[2].2),
+        fetch_direct_feed(client, DIRECT_BOARD_FEEDS[3].0, DIRECT_BOARD_FEEDS[3].1, DIRECT_BOARD_FEEDS[3].2),
+        fetch_rss_cached(client, "__board__", BOARD_RSS_URL, 8)
+    );
+    let mut direct: Vec<NewsItem> = Vec::new();
+    for list in [mk, yna, asiae, cnbc] {
+        direct.extend(list);
+    }
+    // 피드 간 교차 정렬 전에 최신순으로 합침
+    direct.sort_by(|a, b| b.pub_ts.unwrap_or(i64::MIN).cmp(&a.pub_ts.unwrap_or(i64::MIN)));
+    merge_board_headlines(direct, google, BOARD_MAX_ITEMS)
 }
 
 pub async fn fetch_symbol_news(client: &reqwest::Client, name_ko: &str) -> Vec<NewsItem> {
@@ -576,5 +667,93 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].summary, "12월 반도체 수출이 전년 대비 늘었다.");
         assert_eq!(items[0].link, "https://example.com/atom1");
+    }
+
+    #[test]
+    fn test_direct_rss_pubdate_colon_tz_and_glued_weekday() {
+        // 매일경제 "+09:00"
+        let a = parse_pub_date_ts("Mon, 21 Dec 2026 10:48:59 +09:00").unwrap();
+        let b = parse_pub_date_ts("Mon, 21 Dec 2026 10:48:59 +0900").unwrap();
+        assert_eq!(a, b);
+        assert_eq!(format_pub_date_kst("Mon, 21 Dec 2026 10:48:59 +09:00"), "10:48");
+        // 파이낸셜뉴스 "Mon,21 ..."
+        let c = parse_pub_date_ts("Mon,21 Dec 2026 08:17:34 +0900").unwrap();
+        let d = parse_pub_date_ts("Mon, 21 Dec 2026 08:17:34 +0900").unwrap();
+        assert_eq!(c, d);
+    }
+
+    const DIRECT_RSS: &str = r###"<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+<title><![CDATA[매일경제 : 증권]]></title>
+<item>
+  <title><![CDATA[LG CNS, 가트너 선정 전문기업에]]></title>
+  <link><![CDATA[https://www.mk.co.kr/news/stock/12239120]]></link>
+  <pubDate>Mon, 21 Dec 2026 11:40:28 +09:00</pubDate>
+  <description><![CDATA[LG CNS가 한국 기업 중 처음으로 글로벌 시장조사업체 가트너의 피지컬 인공지능(AI) 서비스 시장 평가 보고서에 이름을 올렸다.]]></description>
+</item>
+<item>
+  <title><![CDATA[반도체 수출 최대]]></title>
+  <link><![CDATA[https://www.mk.co.kr/news/stock/1]]></link>
+  <pubDate>Mon, 21 Dec 2026 09:00:00 +09:00</pubDate>
+  <description><![CDATA[]]></description>
+  <content:encoded><![CDATA[<p>12월 반도체 <b>수출</b>이 역대 최대치를 기록했다고 업계가 전했다.</p>]]></content:encoded>
+</item>
+</channel></rss>"###;
+
+    #[test]
+    fn test_direct_rss_parsing_and_summary_cleaning() {
+        let items = parse_rss_items(DIRECT_RSS, 10);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].link, "https://www.mk.co.kr/news/stock/12239120");
+        assert!(items[0].summary.starts_with("LG CNS가 한국 기업 중 처음으로"));
+        assert!(items[0].summary.chars().count() >= 50);
+        assert_eq!(items[0].pub_date, "11:40");
+        assert_eq!(items[1].summary, "12월 반도체 수출이 역대 최대치를 기록했다고 업계가 전했다.");
+        assert!(!items[1].summary.contains('<'));
+    }
+
+    fn ni(title: &str, ts: i64, source: &str, link: &str) -> NewsItem {
+        NewsItem {
+            title: title.to_string(),
+            pub_date: String::new(),
+            pub_ts: Some(ts),
+            summary: String::new(),
+            link: link.to_string(),
+            source: source.to_string(),
+        }
+    }
+
+    #[test]
+    fn test_merge_prefers_direct_dedups_and_sorts_newest_first() {
+        let direct = vec![
+            ni("코스피 2600 회복", 300, "매일경제", "https://www.mk.co.kr/a"),
+            ni("환율 연고점", 100, "연합뉴스", "https://www.yna.co.kr/b"),
+            ni("코스피 2600 회복", 290, "아시아경제", "https://view.asiae.co.kr/c"),
+        ];
+        let google = vec![
+            ni("코스피 2600 회복 - 한국경제", 310, "한국경제", "https://news.google.com/rss/articles/x"),
+            ni("뉴욕증시 상승", 400, "뉴스1", "https://news.google.com/rss/articles/y"),
+            ni("유가 하락", 50, "SBS Biz", "https://news.google.com/rss/articles/z"),
+        ];
+        let merged = merge_board_headlines(direct, google, 8);
+        let titles: Vec<&str> = merged.iter().map(|i| i.title.as_str()).collect();
+        assert_eq!(titles, vec!["뉴욕증시 상승", "코스피 2600 회복", "환율 연고점", "유가 하락"]);
+        // 중복 제목은 직접 링크 항목 유지
+        assert_eq!(merged[1].link, "https://www.mk.co.kr/a");
+    }
+
+    #[test]
+    fn test_merge_limits_google_supplement_and_falls_back() {
+        let direct: Vec<NewsItem> = (0..10).map(|i| ni(&format!("직접 {}", i), 1000 - i, "매일경제", "https://www.mk.co.kr/x")).collect();
+        let google: Vec<NewsItem> = (0..5).map(|i| ni(&format!("구글 {}", i), 2000 - i, "뉴스1", "https://news.google.com/g")).collect();
+        let merged = merge_board_headlines(direct, google.clone(), 8);
+        assert_eq!(merged.len(), 8);
+        assert_eq!(merged.iter().filter(|i| i.link.contains("mk.co.kr")).count(), 6);
+        assert_eq!(merged.iter().filter(|i| i.link.contains("google")).count(), 2);
+
+        let fallback = merge_board_headlines(vec![], google, 8);
+        assert_eq!(fallback.len(), 5);
+        assert!(fallback.iter().all(|i| i.link.contains("google")));
+        assert_eq!(fallback[0].title, "구글 0");
     }
 }

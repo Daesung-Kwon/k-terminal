@@ -619,6 +619,25 @@ pub extern "system" fn Java_com_kterminal_app_CoreBridge_getPresetFeedJson(
     to_jstring(&mut env, &out)
 }
 
+/// v1.2.2 기사 도입부 미리보기. 반환 JSON: {"ok":bool,"excerpt":String,"reason":String}
+fn article_preview_json_str(url: &str) -> String {
+    let preview = runtime().block_on(crate::providers::article_preview::get_article_preview(url));
+    serde_json::to_string(&preview)
+        .unwrap_or_else(|_| r#"{"ok":false,"excerpt":"","reason":"serialize"}"#.to_string())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_kterminal_app_CoreBridge_getArticlePreviewJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    url: JString,
+) -> jstring {
+    let u: String = env.get_string(&url).map(|s| s.into()).unwrap_or_default();
+    let out = catch_unwind(AssertUnwindSafe(|| article_preview_json_str(&u)))
+        .unwrap_or_else(|_| r#"{"ok":false,"excerpt":"","reason":"panic"}"#.to_string());
+    to_jstring(&mut env, &out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
