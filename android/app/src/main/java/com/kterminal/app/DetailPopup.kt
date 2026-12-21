@@ -291,7 +291,7 @@ object DetailPopup {
     private const val PREVIEW_MIN_HEIGHT_DP = 132f
 
     private const val LOADING_TEXT = "기사 요약을 불러오는 중입니다..."
-    private const val EXCERPT_NOTE = "도입부 발췌 · 전체 내용은 원문에서 확인"
+    private const val EXCERPT_NOTE = "도입부 발췌, 전체 내용은 원문에서 확인"
     private const val PREVIEW_FAILED_TEXT = "미리보기를 불러오지 못했습니다. 아래 버튼으로 원문을 확인하세요."
     private const val NO_SUMMARY_TEXT = "요약 정보가 제공되지 않은 기사입니다. 아래 버튼으로 원문을 확인하세요."
 

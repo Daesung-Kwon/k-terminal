@@ -944,12 +944,113 @@
                             android:textSize="10.5sp"
                             android:textStyle="bold"
                             android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/btnGpPosition"
+                            android:layout_width="wrap_content"
+                            android:layout_height="24dp"
+                            android:layout_marginStart="4dp"
+                            android:background="@drawable/bg_fn_key_off"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:text="[내 포지션]"
+                            android:textColor="@color/kt_text_body"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
                     </LinearLayout>
 
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:background="@color/kt_divider" />
+
+                    <!-- v1.3.0 시그널 스트립 (고정 높이 30dp, 로딩 전후 밀림 없음) -->
+                    <LinearLayout
+                        android:id="@+id/gpSignalStrip"
+                        android:layout_width="match_parent"
+                        android:layout_height="30dp"
+                        android:background="@color/kt_panel"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="6dp">
+
+                        <TextView
+                            android:id="@+id/tvSigRsi"
+                            android:layout_width="wrap_content"
+                            android:layout_height="20dp"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/bg_surface_border"
+                            android:fontFamily="monospace"
+                            android:fontFeatureSettings="tnum"
+                            android:gravity="center"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:text="RSI —"
+                            android:textColor="@color/kt_text_secondary"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSigMa"
+                            android:layout_width="wrap_content"
+                            android:layout_height="20dp"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/bg_surface_border"
+                            android:fontFamily="monospace"
+                            android:fontFeatureSettings="tnum"
+                            android:gravity="center"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:text="이평 —"
+                            android:textColor="@color/kt_text_secondary"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSig52w"
+                            android:layout_width="wrap_content"
+                            android:layout_height="20dp"
+                            android:background="@drawable/bg_surface_border"
+                            android:fontFamily="monospace"
+                            android:fontFeatureSettings="tnum"
+                            android:gravity="center"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:text="52주 —"
+                            android:textColor="@color/kt_text_secondary"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/kt_divider" />
+
+                    <!-- v1.3.0 내 포지션 실시간 손익 1줄 (고정 높이 22dp, 미설정 시 INVISIBLE로 자리 유지) -->
+                    <TextView
+                        android:id="@+id/tvGpPositionPnl"
+                        android:layout_width="match_parent"
+                        android:layout_height="22dp"
+                        android:background="@color/kt_panel"
+                        android:ellipsize="end"
+                        android:fontFamily="monospace"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="center_vertical"
+                        android:maxLines="1"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="6dp"
+                        android:singleLine="true"
+                        android:text=""
+                        android:textColor="@color/kt_text_body"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:visibility="invisible" />
 
                     <!-- Live Candle Chart -->
                     <FrameLayout
@@ -2243,7 +2344,7 @@
                 android:paddingTop="10dp"
                 android:paddingEnd="16dp"
                 android:paddingBottom="10dp"
-                android:text="패널: 1)시세표 · 2)차트 · 3)환율/일정 · 4)속보  |  ▲ 상승 / ▼ 하락  |  PRE·REG·POST 미국장\n[렌즈] 차트 분석 오버레이, 하단 바 탭 시 상세  |  속보 헤드라인 탭 시 기사 요약"
+                android:text="패널: 1)시세표 · 2)차트 · 3)환율/일정 · 4)속보  |  ▲ 상승 / ▼ 하락  |  PRE·REG·POST 미국장\n[렌즈] 차트 분석 오버레이, 하단 바 탭 시 상세  |  속보 헤드라인 탭 시 기사 요약\n[내 포지션] 평단·수량·목표·손절을 기기에만 저장, 차트 수평선과 실시간 손익 표시  |  시그널: RSI14·이평선 배열·52주 위치 1줄 요약"
                 android:textColor="@color/kt_text_secondary"
                 android:textSize="10.5sp" />
         </LinearLayout>

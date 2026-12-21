@@ -17,6 +17,7 @@ use crate::providers::fundamentals::Fundamentals;
 use crate::providers::yahoo::YahooExtraMeta;
 use crate::providers::{FreePublicProvider, MarketDataProvider};
 use crate::search::{dictionary, search_symbols};
+use crate::signals::{compute_signals, Signals};
 use crate::themes::{compute_theme_summaries, ThemeSummary};
 
 static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
@@ -91,6 +92,8 @@ struct DetailPayload {
     candles: Vec<Candle>,
     metrics: Vec<MetricItem>,
     news: Vec<NewsItem>,
+    /// v1.3.0 시그널 스트립 (RSI14 · 이평선 배열 · 52주 위치)
+    signals: Signals,
 }
 
 #[derive(Serialize)]
@@ -417,6 +420,7 @@ pub fn fetch_detail_json_str(symbol: &str, range: &str) -> String {
                     candles: vec![],
                     metrics: build_metrics(&YahooExtraMeta::default(), &Fundamentals::default(), None),
                     news: vec![],
+                    signals: Signals::empty(),
                 };
             }
         };
@@ -443,6 +447,10 @@ pub fn fetch_detail_json_str(symbol: &str, range: &str) -> String {
                     extra.day_low = Some(candles.iter().map(|c| c.low).fold(f64::MAX, f64::min));
                 }
                 let metrics = build_metrics(&extra, &Fundamentals::default(), quote.as_ref());
+                let upbit_signals = {
+                    let cur = quote.as_ref().map(|q| q.price);
+                    compute_signals(&market, rng, &candles, cur, None, None)
+                };
                 DetailPayload {
                     ok: quote.is_some(),
                     error: if quote.is_some() { None } else { Some("업비트 조회 실패".into()) },
@@ -457,6 +465,7 @@ pub fn fetch_detail_json_str(symbol: &str, range: &str) -> String {
                     candles,
                     metrics,
                     news,
+                    signals: upbit_signals,
                 }
             }
             SourceKind::Yahoo => {
@@ -468,6 +477,14 @@ pub fn fetch_detail_json_str(symbol: &str, range: &str) -> String {
                 match chart_res {
                     Ok((chart, extra)) => {
                         let metrics = build_metrics(&extra, &fund, Some(&chart.quote));
+                        let yahoo_signals = compute_signals(
+                            sym,
+                            rng,
+                            &chart.candles,
+                            Some(chart.quote.price),
+                            extra.fifty_two_week_low,
+                            extra.fifty_two_week_high,
+                        );
                         DetailPayload {
                             ok: true,
                             error: None,
@@ -482,6 +499,7 @@ pub fn fetch_detail_json_str(symbol: &str, range: &str) -> String {
                             candles: chart.candles,
                             metrics,
                             news,
+                            signals: yahoo_signals,
                         }
                     }
                     Err(e) => DetailPayload {
@@ -498,6 +516,7 @@ pub fn fetch_detail_json_str(symbol: &str, range: &str) -> String {
                         candles: vec![],
                         metrics: build_metrics(&YahooExtraMeta::default(), &fund, None),
                         news,
+                        signals: Signals::empty(),
                     },
                 }
             }

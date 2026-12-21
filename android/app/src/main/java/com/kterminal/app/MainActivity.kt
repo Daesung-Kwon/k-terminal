@@ -79,7 +79,14 @@ class MainActivity : AppCompatActivity() {
         val dividend: String = "-",
         val range52: String,
         val news: List<NewsItemUi>,
-        val parseError: Boolean = false
+        val parseError: Boolean = false,
+        // v1.3.0 시그널 스트립
+        val sigPresent: Boolean = false,
+        val sigRsi: Double? = null,
+        val sigRsiState: String = "",
+        val sigMaTrend: String = "",
+        val sigMaLabel: String = "",
+        val sigPos52: Double? = null
     )
 
     private class FxCellHolder(
@@ -205,6 +212,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnOpenFullscreen: TextView
     private lateinit var gpCandleChart: CandleChartView
     private lateinit var btnGpLens: TextView
+    private lateinit var btnGpPosition: TextView
+    private lateinit var tvGpPositionPnl: TextView
+    private lateinit var tvSigRsi: TextView
+    private lateinit var tvSigMa: TextView
+    private lateinit var tvSig52w: TextView
+    private var gpDetailPrice: Double? = null
+    private var gpDetailCurrency: String = ""
+    private var gpPositionCurrency: String = ""
     private lateinit var gpLensBar: LinearLayout
     private lateinit var gpLensDivider: View
     private lateinit var tvGpLensStance: TextView
@@ -324,6 +339,17 @@ class MainActivity : AppCompatActivity() {
         btnOpenFullscreen = findViewById(R.id.btnOpenFullscreen)
         gpCandleChart = findViewById(R.id.gpCandleChart)
         btnGpLens = findViewById(R.id.btnGpLens)
+        btnGpPosition = findViewById(R.id.btnGpPosition)
+        tvGpPositionPnl = findViewById(R.id.tvGpPositionPnl)
+        tvSigRsi = findViewById(R.id.tvSigRsi)
+        tvSigMa = findViewById(R.id.tvSigMa)
+        tvSig52w = findViewById(R.id.tvSig52w)
+        btnGpPosition.setOnClickListener {
+            val sym = selectedSymbol
+            val cur = gpPositionCurrency.ifEmpty { gpDetailCurrency }
+            val krw = cur.equals("KRW", ignoreCase = true) || sym.uppercase(Locale.US).endsWith(".KS") || sym.uppercase(Locale.US).endsWith(".KQ")
+            PositionDialog.show(this, sym, selectedNameKo, krw) { refreshGpPosition() }
+        }
         gpLensBar = findViewById(R.id.gpLensBar)
         gpLensDivider = findViewById(R.id.gpLensDivider)
         tvGpLensStance = findViewById(R.id.tvGpLensStance)
@@ -887,7 +913,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         gpLensIndex = -1
+        gpDetailPrice = null
         refreshGpLensForSymbol(symbol, autoActivate = pendingLensOn)
+        refreshGpPosition()
         loadSelectedGpDetail(showLoading = true)
     }
 
@@ -1206,6 +1234,7 @@ class MainActivity : AppCompatActivity() {
         if (showLoading) {
             tvGpStatus.visibility = View.VISIBLE
             tvGpStatus.text = sym + " " + reqRange + " 로딩 중"
+            showGpSignalsLoading()
         }
 
         ioExecutor.execute {
@@ -1316,6 +1345,12 @@ class MainActivity : AppCompatActivity() {
             }
 
             val news = parseNewsArray(root.optJSONArray("news"))
+            val sigObj = root.optJSONObject("signals")
+            fun optNum(o: JSONObject?, k: String): Double? {
+                if (o == null || !o.has(k) || o.isNull(k)) return null
+                val v = o.optDouble(k, Double.NaN)
+                return if (v.isNaN()) null else v
+            }
             ParsedDetailData(
                 ok = ok,
                 err = err,
@@ -1335,7 +1370,13 @@ class MainActivity : AppCompatActivity() {
                 mcap = mcap,
                 dividend = dividend,
                 range52 = range52,
-                news = news
+                news = news,
+                sigPresent = sigObj != null,
+                sigRsi = optNum(sigObj, "rsi14"),
+                sigRsiState = sigObj?.optString("rsi_state", "") ?: "",
+                sigMaTrend = sigObj?.optString("ma_trend", "") ?: "",
+                sigMaLabel = sigObj?.optString("ma_label", "") ?: "",
+                sigPos52 = optNum(sigObj, "pos_52w_pct")
             )
         } catch (_: Exception) {
             ParsedDetailData(
@@ -1398,6 +1439,14 @@ class MainActivity : AppCompatActivity() {
         tvDesPbr.text = if (data.pbr == "-" && data.dividend != "-") "배당 " + data.dividend else data.pbr
         tvDesMcap.text = Formatters.formatMarketCapDisplay(data.mcap, data.currency, krwModeOn, usdKrwRate)
         tvDes52w.text = data.range52
+
+        if (data.price != null && data.price > 0.0) {
+            gpDetailPrice = data.price
+            gpDetailCurrency = data.currency
+            gpPositionCurrency = data.currency
+        }
+        applyGpSignals(data)
+        refreshGpPosition()
 
         symbolHeadlines = data.news
         if (newsMode == NewsMode.SYMBOL) {
@@ -2261,5 +2310,121 @@ class MainActivity : AppCompatActivity() {
             )
         }
         return out
+    }
+
+    // ---------------- v1.3.0 시그널 스트립 · 내 포지션 ----------------
+
+    private val posUpColor = 0xFFFF3B30.toInt()
+    private val posDownColor = 0xFF3B82F6.toInt()
+
+    private fun showGpSignalsLoading() {
+        val sec = colorSecondary
+        tvSigRsi.text = "RSI —"
+        tvSigMa.text = "이평 —"
+        tvSig52w.text = "52주 —"
+        tvSigRsi.setTextColor(sec)
+        tvSigMa.setTextColor(sec)
+        tvSig52w.setTextColor(sec)
+    }
+
+    private fun applyGpSignals(data: ParsedDetailData) {
+        if (!data.sigPresent) {
+            showGpSignalsLoading()
+            return
+        }
+        val up = ContextCompat.getColor(this, R.color.kt_up)
+        val down = ContextCompat.getColor(this, R.color.kt_down)
+        val neutral = 0xFF9CA3AF.toInt()
+        val rsi = data.sigRsi
+        if (rsi == null) {
+            tvSigRsi.text = "RSI 데이터 부족"
+            tvSigRsi.setTextColor(colorSecondary)
+        } else {
+            val (ko, c) = when (data.sigRsiState) {
+                "overbought" -> "과매수" to up
+                "oversold" -> "과매도" to down
+                else -> "중립" to neutral
+            }
+            tvSigRsi.text = "RSI " + Math.round(rsi).toString() + " " + ko
+            tvSigRsi.setTextColor(c)
+        }
+        val label = data.sigMaLabel
+        if (data.sigMaTrend.isEmpty() || data.sigMaTrend == "null" || label.isEmpty() || label == "null") {
+            tvSigMa.text = "이평 데이터 부족"
+            tvSigMa.setTextColor(colorSecondary)
+        } else {
+            tvSigMa.text = "이평 " + label
+            tvSigMa.setTextColor(
+                when (data.sigMaTrend) {
+                    "bull", "above_ma20" -> up
+                    "bear", "below_ma20" -> down
+                    else -> neutral
+                }
+            )
+        }
+        val pos = data.sigPos52
+        if (pos == null) {
+            tvSig52w.text = "52주 데이터 부족"
+            tvSig52w.setTextColor(colorSecondary)
+        } else {
+            tvSig52w.text = "52주 " + Math.round(pos).toString() + "%"
+            tvSig52w.setTextColor(colorAmber)
+        }
+    }
+
+    private fun isKrwPosition(symbol: String, currency: String): Boolean {
+        val u = symbol.uppercase(Locale.US)
+        return currency.equals("KRW", ignoreCase = true) || u.endsWith(".KS") || u.endsWith(".KQ")
+    }
+
+    private fun formatPosPrice(v: Double, krw: Boolean): String {
+        return if (krw) "₩" + String.format(Locale.US, "%,.0f", v) else "$" + String.format(Locale.US, "%,.2f", v)
+    }
+
+    private fun refreshGpPosition() {
+        val sym = selectedSymbol
+        val pos = PositionStore.get(this, sym)
+        if (pos == null) {
+            btnGpPosition.setBackgroundResource(R.drawable.bg_fn_key_off)
+            btnGpPosition.setTextColor(colorBody)
+            tvGpPositionPnl.text = ""
+            tvGpPositionPnl.visibility = View.INVISIBLE
+            gpCandleChart.clearPositionLines()
+            return
+        }
+        btnGpPosition.setBackgroundResource(R.drawable.bg_fn_key_on)
+        btnGpPosition.setTextColor(colorAmber)
+        gpCandleChart.setPositionLines(pos.avgPrice, pos.targetPrice, pos.stopPrice)
+
+        val krw = isKrwPosition(sym, gpPositionCurrency)
+        val sb = StringBuilder("내 평단 ")
+        sb.append(formatPosPrice(pos.avgPrice, krw))
+        val cur = gpDetailPrice ?: allQuotesBySymbol[sym.uppercase(Locale.US)]?.price
+        if (cur != null && cur > 0.0 && pos.avgPrice > 0.0) {
+            val pct = (cur - pos.avgPrice) / pos.avgPrice * 100.0
+            sb.append("  ")
+            sb.append(if (pct > 0.0) "+" else if (pct < 0.0) "-" else "")
+            sb.append(String.format(Locale.US, "%.1f%%", kotlin.math.abs(pct)))
+            val q = pos.qty
+            if (q != null && q > 0.0) {
+                val amt = (cur - pos.avgPrice) * q
+                sb.append(" (")
+                sb.append(if (amt > 0.0) "+" else if (amt < 0.0) "-" else "")
+                val a = kotlin.math.abs(amt)
+                sb.append(if (krw) "₩" + String.format(Locale.US, "%,.0f", a) else "$" + String.format(Locale.US, "%,.2f", a))
+                sb.append(")")
+            }
+            tvGpPositionPnl.setTextColor(
+                when {
+                    pct > 0.0001 -> posUpColor
+                    pct < -0.0001 -> posDownColor
+                    else -> colorBody
+                }
+            )
+        } else {
+            tvGpPositionPnl.setTextColor(colorBody)
+        }
+        tvGpPositionPnl.text = sb.toString()
+        tvGpPositionPnl.visibility = View.VISIBLE
     }
 }

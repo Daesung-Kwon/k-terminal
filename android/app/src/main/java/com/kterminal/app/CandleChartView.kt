@@ -171,6 +171,111 @@ class CandleChartView @JvmOverloads constructor(
     }
     private val tmpRect = RectF()
 
+    // v1.3.0 내 포지션 수평선 (평단 앰버 · 목표 빨강 · 손절 파랑). Paint/버퍼 사전 생성, onDraw 할당 0건
+    private val posUp = 0xFFFF3B30.toInt()
+    private val posDown = 0xFF3B82F6.toInt()
+    private val posAvgLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.3f * density
+        color = colorAmber
+        pathEffect = levelDashEffect
+    }
+    private val posTgtLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.3f * density
+        color = posUp
+        pathEffect = levelDashEffect
+    }
+    private val posStopLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.3f * density
+        color = posDown
+        pathEffect = levelDashEffect
+    }
+    private val posAvgTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = colorAmber
+        textSize = 9.5f * sp
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val posTgtTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = posUp
+        textSize = 9.5f * sp
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val posStopTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = posDown
+        textSize = 9.5f * sp
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val posTgtBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = posUp
+    }
+    private val posStopBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = posDown
+    }
+
+    private var posAvg = 0.0
+    private var posTarget = 0.0
+    private var posStop = 0.0
+    private var posCount = 0
+    private val posPrices = DoubleArray(3)
+    private val posKinds = IntArray(3) // 0 평단, 1 목표, 2 손절
+    private val posLabels = Array(3) { "" }
+    private val posInRange = BooleanArray(3)
+    private val posLabelY = FloatArray(3)
+    private val lensLabelYs = FloatArray(MAX_OVERLAY_LEVELS)
+    private var lensLabelCount = 0
+    private val posTopIdx = IntArray(3)
+    private var posTopCount = 0
+    private val posBotIdx = IntArray(3)
+    private var posBotCount = 0
+
+    /** 포지션 수평선 설정. null 또는 0 이하는 미표시. */
+    fun setPositionLines(avg: Double?, target: Double?, stop: Double?) {
+        posAvg = avg ?: 0.0
+        posTarget = target ?: 0.0
+        posStop = stop ?: 0.0
+        recomputeBoundsAndOverlays()
+        invalidate()
+    }
+
+    fun clearPositionLines() {
+        if (posAvg == 0.0 && posTarget == 0.0 && posStop == 0.0) return
+        posAvg = 0.0
+        posTarget = 0.0
+        posStop = 0.0
+        recomputeBoundsAndOverlays()
+        invalidate()
+    }
+
+    private fun posLinePaint(k: Int): Paint = when (k) {
+        1 -> posTgtLinePaint
+        2 -> posStopLinePaint
+        else -> posAvgLinePaint
+    }
+
+    private fun posTextPaint(k: Int): Paint = when (k) {
+        1 -> posTgtTextPaint
+        2 -> posStopTextPaint
+        else -> posAvgTextPaint
+    }
+
+    private fun posBorderPaint(k: Int): Paint = when (k) {
+        1 -> posTgtBorderPaint
+        2 -> posStopBorderPaint
+        else -> edgeBadgeBorderTgtPaint
+    }
+
+    private fun posName(k: Int): String = when (k) {
+        1 -> "목표"
+        2 -> "손절"
+        else -> "평단"
+    }
+
     private val ma5Path = Path()
     private val ma20Path = Path()
 
@@ -310,6 +415,9 @@ class CandleChartView @JvmOverloads constructor(
         inRangeCount = 0
         topBadgeCount = 0
         botBadgeCount = 0
+        posCount = 0
+        posTopCount = 0
+        posBotCount = 0
 
         if (closes.isEmpty() || rawCandleMin == Double.MAX_VALUE) {
             minPrice = 0.0
@@ -358,6 +466,38 @@ class CandleChartView @JvmOverloads constructor(
                         if (p > maxP) maxP = p
                     }
                 }
+            }
+        }
+
+        // v1.3.0 포지션 수평선: 캔들 범위 ±5% 밖은 엣지 배지
+        if (posAvg > 0.0 || posTarget > 0.0 || posStop > 0.0) {
+            for (k in 0 until 3) {
+                val p = when (k) {
+                    1 -> posTarget
+                    2 -> posStop
+                    else -> posAvg
+                }
+                if (p <= 0.0 || p.isNaN()) continue
+                val idx = posCount
+                posPrices[idx] = p
+                posKinds[idx] = k
+                posLabels[idx] = posName(k) + " " + formatOverlayPrice(p, currentCurrency)
+                when {
+                    p > upperLimit -> {
+                        posInRange[idx] = false
+                        posTopIdx[posTopCount++] = idx
+                    }
+                    p < lowerLimit -> {
+                        posInRange[idx] = false
+                        posBotIdx[posBotCount++] = idx
+                    }
+                    else -> {
+                        posInRange[idx] = true
+                        if (p < minP) minP = p
+                        if (p > maxP) maxP = p
+                    }
+                }
+                posCount++
             }
         }
 
@@ -533,6 +673,7 @@ class CandleChartView @JvmOverloads constructor(
         val plotRight = padLeft + plotW
         var lastLabelY = -9999f
         val minLabelGap = 13f * density
+        lensLabelCount = 0
         val pillPadH = 4f * density
         val pillH = 13f * density
         for (i in 0 until inRangeCount) {
@@ -554,6 +695,62 @@ class CandleChartView @JvmOverloads constructor(
                 canvas.drawRect(tmpRect, levelBgPaint)
                 canvas.drawText(lbl, lx + pillPadH, boxTop + pillH - 3f * density, tPaint)
                 lastLabelY = ly
+                if (lensLabelCount < lensLabelYs.size) {
+                    lensLabelYs[lensLabelCount++] = ly
+                }
+            }
+        }
+
+        // v1.3.0 내 포지션 수평선 + 우측 배지 (렌즈 배지와 최소 18dp 세로 간격 클램프)
+        if (posCount > 0) {
+            val posGap = 18f * density
+            val posPillH = 13f * density
+            for (i in 0 until posCount) {
+                if (!posInRange[i]) continue
+                val lp = posPrices[i]
+                if (lp < minPrice || lp > maxPrice) continue
+                val ly = padTop + ((maxPrice - lp) / priceSpan).toFloat() * priceH
+                val k = posKinds[i]
+                canvas.drawLine(padLeft, ly, plotRight, ly, posLinePaint(k))
+
+                // 렌즈 우측 배지와 18dp, 다른 포지션 배지와 배지 높이만큼 떨어지도록 가장 가까운 빈 자리 탐색
+                val minY = padTop + 1f * density + posPillH * 0.5f
+                val maxY = botY - 1f * density - posPillH * 0.5f
+                val stepY = 2f * density
+                var cy = ly
+                var best = Float.NaN
+                var k2 = 0
+                while (k2 < 80) {
+                    val cands = if (k2 == 0) 1 else 2
+                    for (c in 0 until cands) {
+                        val cand = if (k2 == 0) ly else if (c == 0) ly + k2 * stepY else ly - k2 * stepY
+                        if (cand < minY || cand > maxY) continue
+                        var ok = true
+                        for (j in 0 until lensLabelCount) {
+                            if (abs(cand - lensLabelYs[j]) < posGap) { ok = false; break }
+                        }
+                        if (ok) {
+                            for (j in 0 until i) {
+                                if (posInRange[j] && abs(cand - posLabelY[j]) < posPillH + 1f * density) { ok = false; break }
+                            }
+                        }
+                        if (ok) { best = cand; break }
+                    }
+                    if (!best.isNaN()) break
+                    k2++
+                }
+                cy = if (best.isNaN()) ly else best
+                posLabelY[i] = cy
+                val tPaint = posTextPaint(k)
+                val lbl = posLabels[i]
+                val tw = tPaint.measureText(lbl)
+                val rx = plotRight - 2f * density
+                val lx = (rx - tw - pillPadH * 2f).coerceAtLeast(padLeft + 2f * density)
+                val boxTop = (cy - posPillH * 0.5f).coerceIn(padTop + 1f * density, botY - posPillH - 1f * density)
+                tmpRect.set(lx, boxTop, rx, boxTop + posPillH)
+                canvas.drawRect(tmpRect, levelBgPaint)
+                canvas.drawRect(tmpRect, posBorderPaint(k))
+                canvas.drawText(lbl, lx + pillPadH, boxTop + posPillH - 3f * density, tPaint)
             }
         }
 
@@ -573,6 +770,30 @@ class CandleChartView @JvmOverloads constructor(
                 tmpRect.set(bx, bTop, bx + bw, bBot)
                 canvas.drawRect(tmpRect, edgeBadgeBgPaint)
                 canvas.drawRect(tmpRect, borderPaintForKind(kc))
+                canvas.drawText(lbl, bx + bPad, bBot - 3.5f * density, tPaint)
+                bx += bw + 4f * density
+            }
+        }
+
+        if (posTopCount > 0) {
+            var bx = ma20StartX + 44f * density
+            for (i in 0 until topBadgeCount) {
+                bx += textPaintForKind(topBadgeKinds[i]).measureText(topBadgeLabels[i]) + 12f * density
+            }
+            val bTop = 2f * density
+            val bBot = 16.5f * density
+            val bPad = 4f * density
+            for (n in 0 until posTopCount) {
+                val idx = posTopIdx[n]
+                val k = posKinds[idx]
+                val tPaint = posTextPaint(k)
+                val lbl = "▲ " + posName(k)
+                val tw = tPaint.measureText(lbl)
+                val bw = tw + bPad * 2f
+                if (bx + bw > plotRight) break
+                tmpRect.set(bx, bTop, bx + bw, bBot)
+                canvas.drawRect(tmpRect, edgeBadgeBgPaint)
+                canvas.drawRect(tmpRect, posBorderPaint(k))
                 canvas.drawText(lbl, bx + bPad, bBot - 3.5f * density, tPaint)
                 bx += bw + 4f * density
             }
@@ -598,6 +819,29 @@ class CandleChartView @JvmOverloads constructor(
                 bx += bw + 4f * density
             }
         }
+
+        if (posBotCount > 0) {
+            var bx = padLeft + 2f * density
+            for (i in 0 until botBadgeCount) {
+                bx += textPaintForKind(botBadgeKinds[i]).measureText(botBadgeLabels[i]) + 12f * density
+            }
+            val bBot = botY - 2f * density
+            val bTop = bBot - 14.5f * density
+            val bPad = 4f * density
+            for (n in 0 until posBotCount) {
+                val idx = posBotIdx[n]
+                val k = posKinds[idx]
+                val tPaint = posTextPaint(k)
+                val lbl = "▼ " + posName(k)
+                val tw = tPaint.measureText(lbl)
+                val bw = tw + bPad * 2f
+                if (bx + bw > plotRight) break
+                tmpRect.set(bx, bTop, bx + bw, bBot)
+                canvas.drawRect(tmpRect, edgeBadgeBgPaint)
+                canvas.drawRect(tmpRect, posBorderPaint(k))
+                canvas.drawText(lbl, bx + bPad, bBot - 3.5f * density, tPaint)
+                bx += bw + 4f * density
+            }
+        }
     }
 }
-

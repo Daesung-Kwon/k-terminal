@@ -6,4 +6,5 @@ pub mod models;
 pub mod presets;
 pub mod providers;
 pub mod search;
+pub mod signals;
 pub mod themes;
