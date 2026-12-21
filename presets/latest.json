@@ -1,172 +1,171 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-19T16:00:00+09:00",
+  "updated_at": "2026-12-21T10:47:00+09:00",
   "disclaimer": "공개 시장 관점 참고용 프리셋이며 투자 자문이나 매매 권유가 아닙니다.",
   "presets": [
     {
-      "id": "tsla-fantasykeiqb-200wma-20261202",
+      "id": "tsla-wealthalphalab-460target-20261220",
       "ticker": "TSLA",
       "stance": "bull",
-      "title_ko": "200주선 지지 후 재상승 패턴",
-      "summary_ko": "200주 이동평균(200WMA) 부근에서 강하게 지지받은 뒤 과거와 비슷한 상승 패턴을 만드는 중이며, $498–$500 저항·목표가를 주시.",
+      "title_ko": "$347–350 지지 확인, $420–430 돌파 시 $460 목표",
+      "summary_ko": "금요일 4.6% 올라 $393 부근에서 마감했고, 이달 초 $347–350 지지대가 버텨 일봉 강세 구조가 유지되고 있어 $420–430 저항을 확실히 돌파하면 $460 목표까지 열릴 수 있다는 관점.",
       "indicators": [
-        "200WMA"
+        "Bullish daily structure",
+        "Support zone"
       ],
       "levels": [
         {
-          "price": 304,
-          "label": "200주 이동평균 부근 핵심 지지",
+          "price": 347,
+          "label": "이달 초 지켜낸 지지 구간 하단 ($347–350)",
           "kind": "support"
         },
         {
-          "price": 498,
-          "label": "주요 상단 저항·다음 상승 목표가 하단",
-          "kind": "target"
+          "price": 350,
+          "label": "이달 초 지켜낸 지지 구간 상단 ($347–350)",
+          "kind": "support"
         },
         {
-          "price": 500,
-          "label": "주요 상단 저항·다음 상승 목표가 상단",
+          "price": 420,
+          "label": "다음 주목 저항 구간 하단 ($420–430)",
           "kind": "resistance"
-        }
-      ],
-      "author_handle": "@fantasykeiqb",
-      "author_name": "Keith Farnsworth",
-      "posted_at_kst": "2026-12-02 15:47 KST",
-      "source_url": "https://x.com/fantasykeiqb/status/2128018251858997699",
-      "engagement": {
-        "likes": 12,
-        "reposts": 1
-      }
-    },
-    {
-      "id": "nvda-fantasykeiqb-deathcross-20261214",
-      "ticker": "NVDA",
-      "stance": "bear",
-      "title_ko": "데드크로스·200주선 이탈, 바닥은 아직",
-      "summary_ko": "66일간 49.1% 하락 후 데드크로스가 형성되고 200주 이동평균 아래로 이탈해, 한 번 더 하락해 $100–$109 지지대를 시험할 수 있다는 신중론.",
-      "indicators": [
-        "Death Cross",
-        "200WMA",
-        "RSI (32.64)"
-      ],
-      "levels": [
-        {
-          "price": 100,
-          "label": "다음 주요 지지대 하단",
-          "kind": "support"
         },
         {
-          "price": 109,
-          "label": "다음 주요 지지대 상단",
-          "kind": "support"
+          "price": 430,
+          "label": "다음 주목 저항 구간 상단 ($420–430)",
+          "kind": "resistance"
         },
         {
-          "price": 86.26,
-          "label": "$100–$109 이탈 시 다음 주요 지지 목표",
+          "price": 460,
+          "label": "저항 돌파 시 목표가 (기존 목표 유지)",
           "kind": "target"
         }
       ],
-      "author_handle": "@fantasykeiqb",
-      "author_name": "Keith Farnsworth",
-      "posted_at_kst": "2026-12-14 15:21 KST",
-      "source_url": "https://x.com/fantasykeiqb/status/2132360434993013068",
+      "author_handle": "@WealthAlphaLab",
+      "author_name": "Arthur Rhodes",
+      "posted_at_kst": "2026-12-20 22:13 KST",
+      "source_url": "https://x.com/WealthAlphaLab/status/2134638348274921849",
       "engagement": {
-        "likes": 10,
+        "likes": 6,
         "reposts": 0
       }
     },
     {
-      "id": "btc-sarmad-lowerhighs-20261211",
-      "ticker": "BTC",
-      "stance": "bear",
-      "title_ko": "하락 추세선 아래 저점 연속 하락",
-      "summary_ko": "고점·저점이 계속 낮아지는 약세 구조이며, $46,397 지지가 깨지면 추가 하락, $47,100 저항 회복 시 일시 반등 가능.",
+      "id": "nvda-wealthalphalab-abc-rebound-20261218",
+      "ticker": "NVDA",
+      "stance": "bull",
+      "title_ko": "하락 추세선 돌파, ABC 반등 시나리오",
+      "summary_ko": "하락 추세선을 돌파해 단기 추세 전환 조짐이 보이며, A파 $138 회복 → B파 $128.66 눌림 → C파 $144.25 상승을 예상하고 $128.66 지지 유지 여부가 핵심.",
       "indicators": [
-        "Descending trendline",
-        "RSI (40.88)"
+        "Descending trendline breakout",
+        "ABC correction/rebound pattern"
       ],
       "levels": [
         {
-          "price": 47100,
-          "label": "저항",
-          "kind": "resistance"
+          "price": 128.66,
+          "label": "B파 눌림 예상·핵심 지지 (유지 시 추가 상승 발판)",
+          "kind": "support"
         },
         {
-          "price": 46397,
-          "label": "주요 지지",
-          "kind": "support"
+          "price": 138,
+          "label": "A파 1차 회복 목표",
+          "kind": "target"
+        },
+        {
+          "price": 144.25,
+          "label": "C파 상승 목표가",
+          "kind": "target"
         }
       ],
-      "author_handle": "@Sarmad_Crypto",
-      "author_name": "Crypto With Sarmad ₿",
-      "posted_at_kst": "2026-12-11 13:20 KST",
-      "source_url": "https://x.com/Sarmad_Crypto/status/2131242692441161770",
+      "author_handle": "@WealthAlphaLab",
+      "author_name": "Arthur Rhodes",
+      "posted_at_kst": "2026-12-18 21:04 KST",
+      "source_url": "https://x.com/WealthAlphaLab/status/2133896056752439804",
       "engagement": {
-        "likes": 62,
-        "reposts": 11
+        "likes": 1,
+        "reposts": 0
       }
     },
     {
-      "id": "spy-basssem-reliefrally-20261217",
-      "ticker": "SPY",
-      "stance": "bull",
-      "title_ko": "11월 저점 이중바닥·안도 랠리 시도",
-      "summary_ko": "11월 저점 부근 이중바닥과 일봉 RSI 강세 다이버전스·MACD 골든크로스가 나타나 단기 안도 랠리를 기대하되, $702 회복이 확인돼야 하며 작성자는 큰 흐름은 약세장 초기로 봄.",
+      "id": "nvda-fantasykeiqb-200wma-test-20261218",
+      "ticker": "NVDA",
+      "stance": "bear",
+      "title_ko": "200주선 접근, MACD 약세로 바닥 확인은 아직",
+      "summary_ko": "200주 이동평균 부근까지 내려왔지만 MACD 약세 신호가 뚜렷해 조정 압력이 남아 있고, $123–$132 구간을 주시하되 현 단계 진입은 권하지 않는다는 신중론.",
       "indicators": [
-        "Fibonacci support",
-        "RSI bullish divergence (daily)",
-        "MACD bullish cross",
-        "4H 20 EMA"
+        "200WMA",
+        "MACD bearish"
       ],
       "levels": [
         {
-          "price": 684.65,
-          "label": "주요 피보나치 지지·일봉 종가 기준 무효화선",
-          "kind": "stop"
-        },
-        {
-          "price": 685.13,
-          "label": "11/20 저점 스윕 저가",
+          "price": 123,
+          "label": "주시 구간 하단 ($123–$132)",
           "kind": "support"
         },
         {
-          "price": 702,
-          "label": "핵심 저항 (회복 시 신뢰 상승)",
-          "kind": "resistance"
-        },
+          "price": 132,
+          "label": "주시 구간 상단 ($123–$132)",
+          "kind": "support"
+        }
+      ],
+      "author_handle": "@fantasykeiqb",
+      "author_name": "Keith Farnsworth",
+      "posted_at_kst": "2026-12-18 22:24 KST",
+      "source_url": "https://x.com/fantasykeiqb/status/2133916241375183355",
+      "engagement": {
+        "likes": 8,
+        "reposts": 0
+      }
+    },
+    {
+      "id": "btc-rektcapital-yearlyclose-46300-20261218",
+      "ticker": "BTC",
+      "stance": "neutral",
+      "title_ko": "연말 ~$46,300 아래 이탈은 괜찮지만 연간 종가는 위에서",
+      "summary_ko": "2026년 말~2027년 초 ~$46,300 아래로 잠시 벗어나도 괜찮지만, 4년 주기 구조를 지키려면 연간 종가는 ~$46,300 위에서 마감해야 한다는 관점.",
+      "indicators": [
+        "Four Year Cycle",
+        "Yearly Close"
+      ],
+      "levels": [
         {
-          "price": 715,
-          "label": "$702 회복 시 1차 목표",
-          "kind": "target"
-        },
+          "price": 46300,
+          "label": "4년 주기 구조 유지 기준 연간 종가선 (~$46,300)",
+          "kind": "support"
+        }
+      ],
+      "author_handle": "@rektcapital",
+      "author_name": "Rekt Capital",
+      "posted_at_kst": "2026-12-18 02:54 KST",
+      "source_url": "https://x.com/rektcapital/status/2133621749958979878",
+      "engagement": {
+        "likes": 436,
+        "reposts": 26
+      }
+    },
+    {
+      "id": "btc-wickdust-obv-divergence-38k-20261220",
+      "ticker": "BTC",
+      "stance": "bear",
+      "title_ko": "OBV 약세 다이버전스, 의미 있는 반등 전 $38K 하락 경계",
+      "summary_ko": "가격은 고점을 높이는데 OBV(거래량 누적 지표)는 고점을 낮추는 약세 다이버전스가 진행 중이라, 의미 있는 반등이 나오기 전에 $38K까지 하락할 가능성을 주시.",
+      "indicators": [
+        "On-balance volume (OBV)",
+        "Bearish divergence"
+      ],
+      "levels": [
         {
-          "price": 725,
-          "label": "2차 목표 구간 하단 ($725–726)",
-          "kind": "target"
-        },
-        {
-          "price": 726,
-          "label": "2차 목표 구간 상단 ($725–726)",
-          "kind": "target"
-        },
-        {
-          "price": 730,
-          "label": "3차 목표 구간 하단 ($730–733)",
-          "kind": "target"
-        },
-        {
-          "price": 733,
-          "label": "3차 목표 구간 상단 ($730–733)",
+          "price": 38000,
+          "label": "의미 있는 반등 전 예상 하락 목표가 ($38K)",
           "kind": "target"
         }
       ],
-      "author_handle": "@Basssem666",
-      "author_name": "Bassem",
-      "posted_at_kst": "2026-12-17 12:15 KST",
-      "source_url": "https://x.com/Basssem666/status/2133400585260982287",
+      "author_handle": "@WickDust",
+      "author_name": "Wickdust",
+      "posted_at_kst": "2026-12-20 05:55 KST",
+      "source_url": "https://x.com/WickDust/status/2134392310754660374",
       "engagement": {
-        "likes": 214,
-        "reposts": 8
+        "likes": 8,
+        "reposts": 2
       }
     },
     {
@@ -174,7 +173,7 @@
       "ticker": "005930",
       "stance": "bear",
       "title_ko": "삼성전자 20일선 저항, 돌파 실패",
-      "summary_ko": "20일 이동평균 ₩182,630에서 저항에 막혀 돌파 상승 관점이 실패했고, 전일 저점 ₩176,250 이탈 여부가 관건.",
+      "summary_ko": "20일 이동평균 ₩182,630에서 저항에 막혀 돌파 상승 관점이 실패했고, 전일 저점 ₩176,250 이탈 여부가 관건(방어 시 다음 반등 관찰가 ₩191,000).",
       "indicators": [
         "20일 이동평균선"
       ],
