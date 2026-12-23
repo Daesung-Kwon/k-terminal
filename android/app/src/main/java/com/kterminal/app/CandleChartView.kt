@@ -548,6 +548,10 @@ class CandleChartView @JvmOverloads constructor(
         super.onDraw(canvas)
         val n = closes.size
         if (n < 2) return
+        if (benchOn && benchIdx.size >= 2) {
+            drawBenchmarkMode(canvas)
+            return
+        }
 
         val padLeft = 8f * density
         val padRight = 64f * density
@@ -687,6 +691,9 @@ class CandleChartView @JvmOverloads constructor(
 
         if (ma20Started) canvas.drawPath(ma20Path, ma20Paint)
         if (ma5Started) canvas.drawPath(ma5Path, ma5Paint)
+
+        // v1.4.0 ECO 마커 (캔들 뒤가 아닌 위에 점선, 플롯 영역 내부)
+        drawEcoMarkers(canvas, padLeft, plotW, padTop, botY, n)
 
         // Trader Lens horizontal dashed overlays (zero allocation)
         val plotRight = padLeft + plotW
@@ -872,5 +879,251 @@ class CandleChartView @JvmOverloads constructor(
                 bx += bw + 4f * density
             }
         }
+    }
+
+    // ================= v1.4.0 벤치마크 겹쳐보기 · ECO 마커 =================
+    private val benchAssetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * density
+        color = 0xFFE7E9EA.toInt()
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val benchComparePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * density
+        color = 0xFF38BDF8.toInt()
+        pathEffect = DashPathEffect(floatArrayOf(5f * density, 4f * density), 0f)
+    }
+    private val benchZeroPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = 0xFF2F3336.toInt()
+        pathEffect = DashPathEffect(floatArrayOf(4f * density, 4f * density), 0f)
+    }
+    private val benchChipBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xE60D1014.toInt()
+    }
+    private val benchChipTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFE7E9EA.toInt()
+        textSize = 10f * sp
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val benchChipPosPaint = Paint(benchChipTextPaint).apply { color = 0xFFF4212E.toInt() }
+    private val benchChipNegPaint = Paint(benchChipTextPaint).apply { color = 0xFF1D9BF0.toInt() }
+    private val benchAxisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF8B98A5.toInt()
+        textSize = 10.5f * sp
+        typeface = Typeface.MONOSPACE
+    }
+    private val ecoLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = 0xFF4B5563.toInt()
+        pathEffect = DashPathEffect(floatArrayOf(3f * density, 3f * density), 0f)
+    }
+    private val ecoLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF9CA3AF.toInt()
+        textSize = 8.5f * sp
+        typeface = Typeface.MONOSPACE
+    }
+    private val benchAssetPath = Path()
+    private val benchComparePath = Path()
+
+    private var benchOn = false
+    private var benchIdx = IntArray(0)
+    private var benchAssetPct = DoubleArray(0)
+    private var benchBenchPct = DoubleArray(0)
+    private var benchChipHead = ""
+    private var benchChipTail = ""
+    private var benchChipAlphaPositive = true
+    private var benchTotalN = 0
+
+    private var ecoEnabled = false
+    private val ecoIdx = IntArray(32)
+    private val ecoLabels = Array(32) { "" }
+    private val ecoPrio = IntArray(32)
+    private var ecoCount = 0
+    private var ecoTotalN = 0
+    private val ecoShowLabel = BooleanArray(32)
+
+    /** 벤치마크 겹쳐보기 ON. idx: 자산 캔들 인덱스, 기간 시작점 0% 기준 수익률. */
+    fun setBenchmarkOverlay(
+        idx: IntArray,
+        assetPct: DoubleArray,
+        benchPct: DoubleArray,
+        totalCandles: Int,
+        chipHead: String,
+        chipTail: String,
+        alphaPositive: Boolean
+    ) {
+        benchOn = idx.size >= 2
+        benchIdx = idx
+        benchAssetPct = assetPct
+        benchBenchPct = benchPct
+        benchTotalN = totalCandles
+        benchChipHead = chipHead
+        benchChipTail = chipTail
+        benchChipAlphaPositive = alphaPositive
+        invalidate()
+    }
+
+    fun clearBenchmarkOverlay() {
+        if (!benchOn) return
+        benchOn = false
+        invalidate()
+    }
+
+    fun isBenchmarkOverlayOn(): Boolean = benchOn
+
+    /** ECO 마커. indices 오름차순, 같은 위치 정렬 유지. */
+    fun setEcoMarkers(indices: IntArray, labels: Array<String>, priorities: IntArray, totalCandles: Int, enabled: Boolean) {
+        ecoCount = 0
+        ecoEnabled = enabled
+        ecoTotalN = totalCandles
+        val n = minOf(indices.size, labels.size, priorities.size, 32)
+        for (i in 0 until n) {
+            ecoIdx[ecoCount] = indices[i]
+            ecoLabels[ecoCount] = labels[i]
+            ecoPrio[ecoCount] = priorities[i]
+            ecoCount++
+        }
+        invalidate()
+    }
+
+    private fun fmtPct(v: Double): String {
+        val s = String.format(Locale.US, "%+.1f%%", v)
+        return if (s == "-0.0%") "+0.0%" else s
+    }
+
+    private fun drawEcoMarkers(canvas: Canvas, padLeft: Float, plotW: Float, padTop: Float, botY: Float, n: Int) {
+        if (!ecoEnabled || ecoCount == 0 || n < 2) return
+        val total = if (ecoTotalN >= 2) ecoTotalN else n
+        val step = plotW / total.toFloat()
+        val plotRight = padLeft + plotW
+        val gap = 44f * density
+        // 라벨 충돌 회피: 인접 44dp 미만이면 우선순위(실적 > FOMC > CPI > 기타) 높은 1개만 라벨
+        for (i in 0 until ecoCount) ecoShowLabel[i] = true
+        var i = 0
+        while (i < ecoCount) {
+            var j = i + 1
+            val xi = padLeft + (ecoIdx[i] + 0.5f) * step
+            while (j < ecoCount && padLeft + (ecoIdx[j] + 0.5f) * step - xi < gap) j++
+            if (j - i > 1) {
+                var best = i
+                for (k in i until j) if (ecoPrio[k] > ecoPrio[best]) best = k
+                for (k in i until j) ecoShowLabel[k] = (k == best)
+            }
+            i = j
+        }
+        val labelBase = 10f * density
+        for (k in 0 until ecoCount) {
+            val idx = ecoIdx[k]
+            if (idx < 0 || idx >= total) continue
+            val x = padLeft + (idx + 0.5f) * step
+            if (x > plotRight) continue
+            canvas.drawLine(x, padTop, x, botY, ecoLinePaint)
+            if (ecoShowLabel[k]) {
+                val lbl = ecoLabels[k]
+                val tw = ecoLabelPaint.measureText(lbl)
+                var lx = x - tw / 2f
+                if (lx < padLeft) lx = padLeft
+                if (lx + tw > plotRight - 1f * density) lx = plotRight - 1f * density - tw
+                canvas.drawText(lbl, lx, labelBase, ecoLabelPaint)
+            }
+        }
+    }
+
+    private fun drawBenchmarkMode(canvas: Canvas) {
+        val n = if (benchTotalN >= 2) benchTotalN else closes.size
+        val padLeft = 8f * density
+        val padRight = 64f * density
+        val padTop = 20f * density
+        val padBottom = 8f * density
+        val plotW = width - padLeft - padRight
+        val totalH = height - padTop - padBottom
+        if (plotW <= 0f || totalH <= 0f) return
+        val priceH = totalH * 0.72f
+        val gapH = totalH * 0.06f
+        val volTop = padTop + priceH + gapH
+        val volH = totalH * 0.22f
+        val volBottom = volTop + volH
+        val botY = padTop + priceH
+        val midY = padTop + priceH * 0.5f
+
+        var mn = 0.0
+        var mx = 0.0
+        val cnt = benchIdx.size
+        for (i in 0 until cnt) {
+            val a = benchAssetPct[i]
+            val b = benchBenchPct[i]
+            if (a < mn) mn = a
+            if (b < mn) mn = b
+            if (a > mx) mx = a
+            if (b > mx) mx = b
+        }
+        val pad = if (mx - mn < 1e-6) 1.0 else (mx - mn) * 0.08
+        mn -= pad
+        mx += pad
+        val span = mx - mn
+
+        canvas.drawLine(padLeft, padTop, padLeft + plotW, padTop, gridPaint)
+        canvas.drawLine(padLeft, midY, padLeft + plotW, midY, gridPaint)
+        canvas.drawLine(padLeft, botY, padLeft + plotW, botY, gridPaint)
+        val labelX = padLeft + plotW + 6f * density
+        canvas.drawText(fmtPct(mx), labelX, padTop + 4f * density, benchAxisPaint)
+        canvas.drawText(fmtPct((mx + mn) * 0.5), labelX, midY + 4f * density, benchAxisPaint)
+        canvas.drawText(fmtPct(mn), labelX, botY + 3f * density, benchAxisPaint)
+        canvas.drawLine(padLeft, volTop, padLeft + plotW, volTop, gridPaint)
+        canvas.drawLine(padLeft, volBottom, padLeft + plotW, volBottom, gridPaint)
+
+        // 거래량 히스토그램 유지
+        val cn = closes.size
+        val step = plotW / n.toFloat()
+        val halfBody = (step * 0.34f).coerceIn(1.5f * density, 7f * density)
+        for (i in 0 until cn) {
+            val vol = volumes[i]
+            if (vol > 0L) {
+                val cx = padLeft + (i + 0.5f) * step
+                val barH = (vol.toDouble() / maxVol.toDouble()).toFloat() * volH
+                val vPaint = if (closes[i] < opens[i] - 1e-9) volDownPaint else volUpPaint
+                canvas.drawRect(cx - halfBody, volBottom - barH, cx + halfBody, volBottom, vPaint)
+            }
+        }
+
+        drawEcoMarkers(canvas, padLeft, plotW, padTop, botY, n)
+
+        // 0.0% 기준 수평 점선
+        if (0.0 in mn..mx) {
+            val zy = padTop + ((mx - 0.0) / span).toFloat() * priceH
+            canvas.drawLine(padLeft, zy, padLeft + plotW, zy, benchZeroPaint)
+        }
+
+        benchAssetPath.reset()
+        benchComparePath.reset()
+        for (i in 0 until cnt) {
+            val cx = padLeft + (benchIdx[i] + 0.5f) * step
+            val ya = padTop + ((mx - benchAssetPct[i]) / span).toFloat() * priceH
+            val yb = padTop + ((mx - benchBenchPct[i]) / span).toFloat() * priceH
+            if (i == 0) {
+                benchAssetPath.moveTo(cx, ya)
+                benchComparePath.moveTo(cx, yb)
+            } else {
+                benchAssetPath.lineTo(cx, ya)
+                benchComparePath.lineTo(cx, yb)
+            }
+        }
+        canvas.drawPath(benchComparePath, benchComparePaint)
+        canvas.drawPath(benchAssetPath, benchAssetPaint)
+
+        // 좌상단 상대 성과 칩 (차트 내부 상단 여백, 시그널 스트립 무간섭)
+        val alphaPaint = if (benchChipAlphaPositive) benchChipPosPaint else benchChipNegPaint
+        val wHead = benchChipTextPaint.measureText(benchChipHead)
+        val wTail = alphaPaint.measureText(benchChipTail)
+        val padH = 4f * density
+        tmpRect.set(padLeft, 1f * density, padLeft + wHead + wTail + padH * 2f, 16.5f * density)
+        canvas.drawRect(tmpRect, benchChipBgPaint)
+        canvas.drawText(benchChipHead, padLeft + padH, 12.5f * density, benchChipTextPaint)
+        canvas.drawText(benchChipTail, padLeft + padH + wHead, 12.5f * density, alphaPaint)
     }
 }

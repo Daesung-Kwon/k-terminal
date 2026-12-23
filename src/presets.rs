@@ -41,6 +41,58 @@ pub const MACRO_CRYPTO_BOARD: &[SymbolEntry] = &[
     SymbolEntry { symbol: "KRW-SOL", name_ko: "솔라나", chosung: "ㅅㄹㄴ", board: BoardKind::MacroCrypto, source: SourceKind::Upbit },
 ];
 
+/// v1.4.0 트레이더 렌즈 지표 영문 키워드 한글 매핑. 미매칭은 원문 유지.
+pub fn localize_indicator_label(raw: &str) -> String {
+    let t = raw.trim();
+    let key: String = t.to_ascii_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    let exact = match key.as_str() {
+        "macd bearish" | "bearish macd" => Some("MACD 약세"),
+        "macd bullish" | "bullish macd" => Some("MACD 강세"),
+        "bullish daily structure" => Some("일봉 강세 구조"),
+        "bearish daily structure" => Some("일봉 약세 구조"),
+        "bearish divergence" => Some("약세 다이버전스"),
+        "bullish divergence" => Some("강세 다이버전스"),
+        "descending trendline breakout" => Some("하락 추세선 돌파"),
+        "ascending trendline breakdown" => Some("상승 추세선 이탈"),
+        "support zone" => Some("지지 구간"),
+        "resistance zone" => Some("저항 구간"),
+        "on-balance volume (obv)" | "obv" => Some("OBV 거래량 누적"),
+        "four year cycle" | "4 year cycle" => Some("4년 주기"),
+        "yearly close" => Some("연간 종가"),
+        "abc correction/rebound pattern" | "abc correction" => Some("ABC 조정·반등 패턴"),
+        _ => None,
+    };
+    if let Some(k) = exact {
+        return k.to_string();
+    }
+    let compact: String = key.chars().filter(|c| !c.is_whitespace()).collect();
+    for (suffix, unit) in [("wma", "주선"), ("sma", "일선"), ("ema", "일선")] {
+        if let Some(num) = compact.strip_suffix(suffix) {
+            let num = num.trim_end_matches('주').trim_end_matches('일');
+            if !num.is_empty() && num.chars().all(|c| c.is_ascii_digit()) {
+                return format!("{}{}", num, unit);
+            }
+        }
+    }
+    t.to_string()
+}
+
+/// 프리셋 updated_at(ISO, 예: 2026-12-21T10:47:00+09:00) → "업데이트 12/21 10:47 KST"
+pub fn format_preset_updated_label(updated_at: &str) -> String {
+    let s = updated_at.trim();
+    if s.len() < 16 || s.as_bytes().get(4) != Some(&b'-') || s.as_bytes().get(7) != Some(&b'-') {
+        return String::new();
+    }
+    let mm = &s[5..7];
+    let dd = &s[8..10];
+    let hm = &s[11..16];
+    if !mm.chars().all(|c| c.is_ascii_digit()) || !dd.chars().all(|c| c.is_ascii_digit()) {
+        return String::new();
+    }
+    let mm = mm.trim_start_matches('0');
+    format!("업데이트 {}/{} {} KST", if mm.is_empty() { "0" } else { mm }, dd, hm)
+}
+
 pub fn board_entries(board: BoardKind) -> &'static [SymbolEntry] {
     match board {
         BoardKind::Us => US_BOARD,
@@ -99,6 +151,17 @@ pub fn metric_guide(code: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_localize_indicator_label_maps_common_terms() {
+        assert_eq!(localize_indicator_label("200WMA"), "200주선");
+        assert_eq!(localize_indicator_label("200 SMA"), "200일선");
+        assert_eq!(localize_indicator_label("50 WMA"), "50주선");
+        assert_eq!(localize_indicator_label("MACD bearish"), "MACD 약세");
+        assert_eq!(localize_indicator_label("Bullish daily structure"), "일봉 강세 구조");
+        assert_eq!(localize_indicator_label("RSI"), "RSI");
+        assert_eq!(localize_indicator_label("Unknown thing"), "Unknown thing");
+    }
 
     #[test]
     fn test_us_board_count() {

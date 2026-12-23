@@ -30,6 +30,7 @@ import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONArray
+import android.widget.Toast
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -457,6 +458,7 @@ class MainActivity : AppCompatActivity() {
         setupCommandBar()
         setupFunctionKeys()
         setupGpPanel()
+        setupGpBenchmark()
         setupNewsToggle()
         setupV10Controls()
         setupBeginnerGuideModals()
@@ -781,6 +783,7 @@ class MainActivity : AppCompatActivity() {
                 if (gpRange != range) {
                     gpRange = range
                     updateGpRangeHighlight()
+                    gpEcoKey = ""
                     loadSelectedGpDetail()
                 }
             }
@@ -1248,8 +1251,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         ioExecutor.execute {
+            var assetCandlesJson: String? = null
             val parsed = try {
                 val raw = CoreBridge.fetchDetailJson(sym, reqRange)
+                assetCandlesJson = extractCandlesJson(raw)
                 parseGpDetailJsonBg(raw)
             } catch (_: Throwable) {
                 ParsedDetailData(
@@ -1277,6 +1282,10 @@ class MainActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed) return@post
                 if (seq == detailRequestSeq) {
                     applyGpDetailData(parsed)
+                    // v1.4.0
+                    gpAssetCandlesJson = assetCandlesJson
+                    updateGpBenchChip()
+                    refreshGpBenchmarkAndEco()
                 }
             }
         }
@@ -2468,5 +2477,164 @@ class MainActivity : AppCompatActivity() {
         }
         tvGpPositionPnl.text = sb.toString()
         tvGpPositionPnl.visibility = View.VISIBLE
+    }
+
+    // ================= v1.4.0 벤치마크 겹쳐보기 · ECO 마커 =================
+    private lateinit var btnGpBench: TextView
+    private var gpBenchOn = false
+    private var gpBenchSymbol = "SPY"
+    private var gpBenchLabel = "SPY"
+    private var gpBenchSeq = 0
+    private var gpAssetCandlesJson: String? = null
+    private var gpAssetCandlesKey = ""
+    private var gpEcoKey = ""
+    private val benchCandleCache = LinkedHashMap<String, Pair<Long, String>>()
+
+    private fun setupGpBenchmark() {
+        btnGpBench = findViewById(R.id.btnGpBench)
+        btnGpBench.setOnClickListener {
+            gpBenchOn = !gpBenchOn
+            updateGpBenchChip()
+            refreshGpBenchmarkAndEco()
+        }
+        updateGpBenchChip()
+    }
+
+    private fun updateGpBenchChip() {
+        val o = try {
+            JSONObject(CoreBridge.benchmarkForSymbolJson(selectedSymbol))
+        } catch (_: Throwable) {
+            null
+        }
+        gpBenchSymbol = o?.optString("symbol", "SPY")?.ifEmpty { "SPY" } ?: "SPY"
+        gpBenchLabel = o?.optString("label", "SPY")?.ifEmpty { "SPY" } ?: "SPY"
+        btnGpBench.text = "vs " + gpBenchLabel
+        btnGpBench.setBackgroundResource(if (gpBenchOn) R.drawable.bg_fn_key_on else R.drawable.bg_fn_key_off)
+        btnGpBench.setTextColor(if (gpBenchOn) colorAmber else colorBody)
+    }
+
+    /** 자산 캔들 JSON(ts 포함) 추출. 실패 시 null */
+    private fun extractCandlesJson(raw: String): String? {
+        return try {
+            val arr = JSONObject(raw).optJSONArray("candles") ?: return null
+            if (arr.length() < 2) null else arr.toString()
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun refreshGpBenchmarkAndEco() {
+        val assetJson = gpAssetCandlesJson
+        val sym = selectedSymbol
+        val range = gpRange
+        val n = gpCandleChart.let { 0 }
+        if (assetJson == null) {
+            gpCandleChart.clearBenchmarkOverlay()
+            gpCandleChart.setEcoMarkers(IntArray(0), emptyArray(), IntArray(0), 0, false)
+            return
+        }
+        val total = try { org.json.JSONArray(assetJson).length() } catch (_: Throwable) { 0 }
+        // ECO 마커: 일봉 기간(1M/3M)만
+        val ecoRange = range == "1M" || range == "3M" || range == "1Y"
+        val ecoKey = sym + "|" + range + "|" + assetJson.length
+        if (ecoKey != gpEcoKey) {
+            gpEcoKey = ecoKey
+            if (ecoRange) {
+                ioExecutor.execute {
+                    val markers = try { org.json.JSONArray(CoreBridge.mapEcoMarkersJson(assetJson, sym)) } catch (_: Throwable) { null }
+                    val cnt = markers?.length() ?: 0
+                    val idx = IntArray(cnt)
+                    val labels = Array(cnt) { "" }
+                    val prio = IntArray(cnt)
+                    for (i in 0 until cnt) {
+                        val m = markers!!.optJSONObject(i) ?: continue
+                        idx[i] = m.optInt("candle_index", -1)
+                        labels[i] = m.optString("short_label", "")
+                        prio[i] = m.optInt("priority", 0)
+                    }
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed) return@post
+                        if (ecoKey == gpEcoKey) gpCandleChart.setEcoMarkers(idx, labels, prio, total, true)
+                    }
+                }
+            } else {
+                gpCandleChart.setEcoMarkers(IntArray(0), emptyArray(), IntArray(0), total, false)
+            }
+        }
+        if (!gpBenchOn) {
+            gpCandleChart.clearBenchmarkOverlay()
+            return
+        }
+        val bSym = gpBenchSymbol
+        val bLabel = gpBenchLabel
+        val seq = ++gpBenchSeq
+        ioExecutor.execute {
+            val key = bSym + "|" + range
+            val now = System.currentTimeMillis()
+            var benchJson: String? = synchronized(benchCandleCache) {
+                val e = benchCandleCache[key]
+                if (e != null && now - e.first < 5 * 60_000L) e.second else null
+            }
+            if (benchJson == null) {
+                benchJson = try { extractCandlesJson(CoreBridge.fetchDetailJson(bSym, range)) } catch (_: Throwable) { null }
+                if (benchJson != null) {
+                    synchronized(benchCandleCache) {
+                        benchCandleCache.remove(key)
+                        benchCandleCache[key] = now to benchJson!!
+                        while (benchCandleCache.size > 8) {
+                            val first = benchCandleCache.keys.firstOrNull() ?: break
+                            benchCandleCache.remove(first)
+                        }
+                    }
+                }
+            }
+            val overlay = if (benchJson != null) {
+                try { JSONObject(CoreBridge.computeBenchmarkOverlayJson(assetJson, benchJson, bSym, bLabel)) } catch (_: Throwable) { null }
+            } else null
+            val ok = overlay?.optBoolean("ok", false) == true
+            var idx = IntArray(0)
+            var ap = DoubleArray(0)
+            var bp = DoubleArray(0)
+            var aRet = 0.0
+            var bRet = 0.0
+            var alpha = 0.0
+            if (ok && overlay != null) {
+                val pts = overlay.optJSONArray("aligned_points")
+                val cnt = pts?.length() ?: 0
+                idx = IntArray(cnt)
+                ap = DoubleArray(cnt)
+                bp = DoubleArray(cnt)
+                for (i in 0 until cnt) {
+                    val p = pts!!.optJSONObject(i) ?: continue
+                    idx[i] = p.optInt("asset_index", i)
+                    ap[i] = p.optDouble("asset_pct", 0.0)
+                    bp[i] = p.optDouble("benchmark_pct", 0.0)
+                }
+                aRet = overlay.optDouble("asset_return_pct", 0.0)
+                bRet = overlay.optDouble("benchmark_return_pct", 0.0)
+                alpha = overlay.optDouble("relative_alpha_pct", 0.0)
+            }
+            val fIdx = idx
+            val fAp = ap
+            val fBp = bp
+            val head = sym + " " + fmtSignedPct(aRet) + " · " + bLabel + " " + fmtSignedPct(bRet) + " · 상대 "
+            val tail = fmtSignedPct(alpha)
+            val pos = alpha >= 0.0
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (seq != gpBenchSeq || !gpBenchOn) return@post
+                if (ok && fIdx.size >= 2) {
+                    gpCandleChart.setBenchmarkOverlay(fIdx, fAp, fBp, total, head, tail, pos)
+                } else {
+                    gpCandleChart.clearBenchmarkOverlay()
+                    Toast.makeText(this, "벤치마크 비교 데이터를 불러오지 못했습니다", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun fmtSignedPct(v: Double): String {
+        val s = String.format(Locale.US, "%+.1f%%", v)
+        return if (s == "-0.0%") "+0.0%" else s
     }
 }

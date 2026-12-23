@@ -772,3 +772,138 @@ mod metrics_v111_tests {
         assert!(!m_btc.iter().find(|x| x.code == "DIV").unwrap().guide_ko.is_empty());
     }
 }
+
+// ---------------- v1.4.0 벤치마크 겹쳐보기 · ECO 마커 · 렌즈 한글화 ----------------
+
+fn parse_candles_json(raw: &str) -> Vec<Candle> {
+    serde_json::from_str::<Vec<Candle>>(raw).unwrap_or_default()
+}
+
+/// 입력: 자산/벤치마크 캔들 JSON 배열([{"ts","open","high","low","close","volume"}...]).
+/// 반환: {"ok":true,...,"aligned_points":[{"timestamp","asset_index","asset_pct","benchmark_pct"}]} 또는 {"ok":false}
+pub fn benchmark_overlay_json_str(asset_json: &str, bench_json: &str, bench_symbol: &str, bench_label: &str) -> String {
+    let asset = parse_candles_json(asset_json);
+    let bench = parse_candles_json(bench_json);
+    match crate::benchmark::compute_benchmark_overlay(&asset, &bench, bench_symbol, bench_label) {
+        Some(series) => {
+            let mut v = serde_json::to_value(&series).unwrap_or(serde_json::Value::Null);
+            if let Some(obj) = v.as_object_mut() {
+                obj.insert("ok".to_string(), serde_json::Value::Bool(true));
+                serde_json::to_string(&v).unwrap_or_else(|_| r#"{"ok":false}"#.to_string())
+            } else {
+                r#"{"ok":false}"#.to_string()
+            }
+        }
+        None => r#"{"ok":false}"#.to_string(),
+    }
+}
+
+/// 반환: {"symbol":"SPY","label":"SPY"} / {"symbol":"QQQ",...} / {"symbol":"^KS11","label":"코스피"}
+pub fn benchmark_for_symbol_json_str(symbol: &str) -> String {
+    let (s, l) = crate::benchmark::benchmark_for_symbol(symbol);
+    serde_json::json!({ "symbol": s, "label": l }).to_string()
+}
+
+/// 과거 포함 전체 ECO 일정 + 선택 종목 실적을 캔들 인덱스에 매핑. 반환: ChartEventMarker 배열 JSON
+pub fn eco_markers_json_str(candles_json: &str, symbol: &str) -> String {
+    let candles = parse_candles_json(candles_json);
+    let events = crate::eco::all_eco_calendar_events();
+    let markers = crate::eco_markers::map_eco_events_to_candles(&candles, &events, symbol);
+    serde_json::to_string(&markers).unwrap_or_else(|_| "[]".to_string())
+}
+
+/// 입력: 문자열 JSON 배열. 반환: 한글 매핑된 문자열 JSON 배열
+pub fn localize_indicators_json_str(raw: &str) -> String {
+    let items: Vec<String> = serde_json::from_str(raw).unwrap_or_default();
+    let out: Vec<String> = items
+        .iter()
+        .map(|s| crate::presets::localize_indicator_label(s))
+        .collect();
+    serde_json::to_string(&out).unwrap_or_else(|_| "[]".to_string())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_kterminal_app_CoreBridge_computeBenchmarkOverlayJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    asset: JString,
+    bench: JString,
+    bench_symbol: JString,
+    bench_label: JString,
+) -> jstring {
+    let a: String = env.get_string(&asset).map(|s| s.into()).unwrap_or_default();
+    let b: String = env.get_string(&bench).map(|s| s.into()).unwrap_or_default();
+    let bs: String = env.get_string(&bench_symbol).map(|s| s.into()).unwrap_or_default();
+    let bl: String = env.get_string(&bench_label).map(|s| s.into()).unwrap_or_default();
+    let out = catch_unwind(AssertUnwindSafe(|| benchmark_overlay_json_str(&a, &b, &bs, &bl)))
+        .unwrap_or_else(|_| r#"{"ok":false}"#.to_string());
+    to_jstring(&mut env, &out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_kterminal_app_CoreBridge_benchmarkForSymbolJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    symbol: JString,
+) -> jstring {
+    let s: String = env.get_string(&symbol).map(|s| s.into()).unwrap_or_default();
+    let out = catch_unwind(AssertUnwindSafe(|| benchmark_for_symbol_json_str(&s)))
+        .unwrap_or_else(|_| r#"{"symbol":"SPY","label":"SPY"}"#.to_string());
+    to_jstring(&mut env, &out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_kterminal_app_CoreBridge_mapEcoMarkersJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    candles: JString,
+    symbol: JString,
+) -> jstring {
+    let c: String = env.get_string(&candles).map(|s| s.into()).unwrap_or_default();
+    let s: String = env.get_string(&symbol).map(|s| s.into()).unwrap_or_default();
+    let out = catch_unwind(AssertUnwindSafe(|| eco_markers_json_str(&c, &s))).unwrap_or_else(|_| "[]".to_string());
+    to_jstring(&mut env, &out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_kterminal_app_CoreBridge_localizeIndicatorsJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    raw: JString,
+) -> jstring {
+    let s: String = env.get_string(&raw).map(|s| s.into()).unwrap_or_default();
+    let out = catch_unwind(AssertUnwindSafe(|| localize_indicators_json_str(&s))).unwrap_or_else(|_| "[]".to_string());
+    to_jstring(&mut env, &out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_kterminal_app_CoreBridge_formatPresetUpdatedLabel(
+    mut env: JNIEnv,
+    _class: JClass,
+    updated_at: JString,
+) -> jstring {
+    let s: String = env.get_string(&updated_at).map(|s| s.into()).unwrap_or_default();
+    let out = catch_unwind(AssertUnwindSafe(|| crate::presets::format_preset_updated_label(&s))).unwrap_or_default();
+    to_jstring(&mut env, &out)
+}
+
+#[cfg(test)]
+mod v140_jni_tests {
+    use super::*;
+
+    #[test]
+    fn test_v140_bridge_json_roundtrips() {
+        let a = r#"[{"ts":1000000,"open":1,"high":1,"low":1,"close":100.0,"volume":0},{"ts":1086400,"open":1,"high":1,"low":1,"close":110.0,"volume":0}]"#;
+        let b = r#"[{"ts":1000000,"open":1,"high":1,"low":1,"close":50.0,"volume":0},{"ts":1086400,"open":1,"high":1,"low":1,"close":52.0,"volume":0}]"#;
+        let v: serde_json::Value = serde_json::from_str(&benchmark_overlay_json_str(a, b, "SPY", "SPY")).unwrap();
+        assert_eq!(v["ok"], true);
+        assert!((v["relative_alpha_pct"].as_f64().unwrap() - 6.0).abs() < 1e-9);
+        assert_eq!(benchmark_overlay_json_str("[]", b, "SPY", "SPY"), r#"{"ok":false}"#);
+        assert!(benchmark_for_symbol_json_str("005930.KS").contains("코스피"));
+        let loc: Vec<String> = serde_json::from_str(&localize_indicators_json_str(r#"["200WMA","RSI"]"#)).unwrap();
+        assert_eq!(loc, vec!["200주선".to_string(), "RSI".to_string()]);
+        let m: serde_json::Value = serde_json::from_str(&eco_markers_json_str("[]", "TSLA")).unwrap();
+        assert!(m.as_array().unwrap().is_empty());
+        assert_eq!(crate::presets::format_preset_updated_label("2026-12-21T10:47:00+09:00"), "업데이트 12/21 10:47 KST");
+    }
+}

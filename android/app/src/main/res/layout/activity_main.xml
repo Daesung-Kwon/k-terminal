@@ -927,6 +927,24 @@
                             android:textSize="10.5sp"
                             android:textStyle="bold" />
 
+                        <!-- v1.4.0 벤치마크 겹쳐보기 1탭 토글 (기본 OFF) -->
+                        <TextView
+                            android:id="@+id/btnGpBench"
+                            android:layout_width="wrap_content"
+                            android:layout_height="24dp"
+                            android:layout_marginStart="4dp"
+                            android:background="@drawable/bg_fn_key_off"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:paddingStart="5dp"
+                            android:paddingEnd="5dp"
+                            android:text="vs SPY"
+                            android:textColor="@color/kt_text_body"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
                         <TextView
                             android:id="@+id/btnGpLens"
                             android:layout_width="wrap_content"
