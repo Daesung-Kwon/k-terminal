@@ -73,7 +73,7 @@ object DetailPopup {
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText("K-Terminal Link", trimmed))
             } catch (_: Exception) {
             }
-            android.widget.Toast.makeText(a, "열 수 있는 브라우저가 없어 링크를 복사했습니다", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(a, "열 수 있는 브라우저가 없어 링크를 복사했습니다 (다른 기기·메모장에서 열어보세요)", android.widget.Toast.LENGTH_SHORT).show()
             false
         }
     }
@@ -229,6 +229,14 @@ object DetailPopup {
         val f = buildFrame(a, ticker, badge)
         val body = f.body
 
+        // v1.4.0 프리셋 업데이트 기준 시각 1줄
+        val updatedLabel = TraderLensStore.updatedLabel
+        if (updatedLabel.isNotEmpty()) {
+            body.addView(tv(a, updatedLabel, 10.5f, secondary, mono = true).apply {
+                setPadding(0, 0, 0, dp(a, 6f))
+            })
+        }
+
         if (preset.titleKo.isNotBlank()) {
             body.addView(tv(a, preset.titleKo, 15f, primary, bold = true).apply {
                 setLineSpacing(dp(a, 2f).toFloat(), 1f)
@@ -242,7 +250,7 @@ object DetailPopup {
 
         // 사용 지표: TextView 1줄 (removeAllViews 미사용)
         if (preset.indicators.isNotEmpty()) {
-            body.addView(tv(a, preset.indicators.joinToString("   "), 11.5f, secondary, mono = true).apply {
+            body.addView(tv(a, TraderLensStore.localizeIndicators(preset.indicators).joinToString("   "), 11.5f, secondary, mono = true).apply {
                 setPadding(0, dp(a, 10f), 0, 0)
             })
         }

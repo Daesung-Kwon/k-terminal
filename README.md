@@ -1,8 +1,20 @@
+<p align="center"><img src="docs/assets/k-terminal-icon-512.png" alt="K-Terminal K_ 공식 아이콘" width="128" /></p>
+
 # K-Terminal (K-터미널)
 
 > **서랍 속 구형 안드로이드 태블릿(Android 7+, 1.5~2GB RAM)을 책상 위 전용 '한국형 블룸버그 터미널'로 되살리는 초경량 Rust 네이티브 앱**
 >
 > *A lightweight Korean-tailored Bloomberg-style market & macro desk monitor powered by a shared Rust core (`kterm-core`) and a thin Android API 24+ native UI — running under 67 MB RAM.*
+
+---
+
+## 📥 10초 설치하기 (Android 7+ APK 다운로드)
+
+**[➡️ 최신 APK 다운로드 (GitHub Releases)](https://github.com/simadeit/k-terminal/releases/latest)**
+
+1. 위 링크에서 최신 APK 파일을 안드로이드 기기(Android 7.0 이상)로 다운로드합니다.
+2. 설치 화면에서 **출처를 알 수 없는 앱 설치 허용**을 켭니다 (설정 → 보안 또는 앱 → 특별한 접근).
+3. 다운로드한 APK를 눌러 **실행**하면 설치가 끝납니다.
 
 ---
 
@@ -48,6 +60,14 @@
 
 ---
 
+## ✨ v1.4.0 주요 기능
+
+- **트레이더 렌즈:** 차트 프리셋(가격 레벨 수평선) 오버레이 + 상세 시트(지표 한글 병기, updated_at 업데이트 시각 표시)
+- **수동 포지션 · 시그널 스트립:** 내 포지션 평단·목표·손절 수평선과 손익 1줄, RSI · 이평 · 52주 위치 시그널 스트립
+- **벤치마크 비교:** 기간 바 우측 vs SPY / vs QQQ / vs 코스피 1탭 토글로 기간 시작점 기준 수익률(%) 2선 비교 + 상대 성과 칩
+- **ECO 마커:** 1M/3M 차트에 FOMC · CPI · 선택 종목 실적 발표일을 세로 점선과 미니 라벨로 표시
+- **브라우저 미설치 폴백:** 원문 링크를 열 브라우저가 없으면 링크를 클립보드에 복사하고 다음 행동을 안내
+
 ## 🏗️ 아키텍처 & 기술 스택
 
 ```text
@@ -64,7 +84,39 @@ android/ (Kotlin · API 24+ · XML · RecyclerView · Zero-Allocation Canvas)
 
 ---
 
-## 🚀 빌드 & 설치 (Build & Install)
+
+## 🗺️ 단계별 확장 로드맵 (Open-Core Roadmap)
+
+- [x] **Phase 1 · v1.0 (Open Source · 고정비 ₩0)**
+  - Rust 코어(`kterm-core`) + Android 7+(API 24+) 블룸버그 4분할 네이티브 앱 완성
+  - 프리/애프터 장 상태, `KRW` 1탭 환산, 로컬 `ALRT`, 한국 테마 6종(`RV`), 정적 거시 캘린더(`ECO`), 초보자 퀵카드/`[?]` 치트시트
+  - 구형 기기 성능 QA 통과 (유휴 PSS 66.96MB, `NewApi` 0건, 32비트 ARM 지원)
+- [ ] **Phase 2 · v1.5 (Multi-Platform & Community)**
+  - `UniFFI` 전환으로 동일 `kterm-core` 기반 **구형 iPad(iOS)** 및 **macOS/Windows 세컨드 모니터 앱** 확장
+  - 커뮤니티 기반 한국 테마·거시경제 캘린더 JSON PR 기여 체계
+  - GitHub Actions 기반 자동 Release APK 빌드
+- [ ] **Phase 3 · v2.0 (Optional Pro Cloud · Open-Core)**
+  - 공유 캐시 서버(Rust `axum`) 기반 **AI 1줄 급등락 요약** 및 모닝/클로징 브리핑
+  - 원격 푸시 알림(FCM), 멀티 기기 관심종목·알람 동기화
+  - 공식 상업용 실시간 시세 피드 연동 (원하는 사용자만 선택 이용)
+
+---
+
+## ⚠️ 면책 고지 (Disclaimer)
+
+- 본 프로젝트는 **개인 학습 및 시장 정보 모니터링 목적의 오픈소스 도구**이며, 투자 자문·종목 추천·실계좌 주문/매매 실행 기능을 제공하지 않습니다.
+- v1.0은 공개 웹/API 데이터를 사용자 기기에서 직접 조회하므로 시세 지연, 누락, 오차가 발생할 수 있습니다. 모든 투자 판단과 책임은 사용자 본인에게 있습니다.
+- Bloomberg®는 Bloomberg Finance L.P.의 등록 상표이며, 본 프로젝트는 Bloomberg와 무관한 독립 오픈소스 프로젝트입니다.
+
+---
+
+## 📄 라이선스 (License)
+
+[Apache License 2.0](LICENSE)
+
+---
+
+## 🛠️ 개발자 안내 · 소스 빌드 (Developer Build)
 
 ### 사전 요구사항
 - Rust (`rustup`, targets: `aarch64-linux-android`, `armv7-linux-androideabi`)
@@ -99,34 +151,3 @@ cd android && ./gradlew assembleDebug lintDebug
 # 4. 구형 태블릿 USB 연결 후 설치
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
-
----
-
-## 🗺️ 단계별 확장 로드맵 (Open-Core Roadmap)
-
-- [x] **Phase 1 · v1.0 (Open Source · 고정비 ₩0)**
-  - Rust 코어(`kterm-core`) + Android 7+(API 24+) 블룸버그 4분할 네이티브 앱 완성
-  - 프리/애프터 장 상태, `KRW` 1탭 환산, 로컬 `ALRT`, 한국 테마 6종(`RV`), 정적 거시 캘린더(`ECO`), 초보자 퀵카드/`[?]` 치트시트
-  - 구형 기기 성능 QA 통과 (유휴 PSS 66.96MB, `NewApi` 0건, 32비트 ARM 지원)
-- [ ] **Phase 2 · v1.5 (Multi-Platform & Community)**
-  - `UniFFI` 전환으로 동일 `kterm-core` 기반 **구형 iPad(iOS)** 및 **macOS/Windows 세컨드 모니터 앱** 확장
-  - 커뮤니티 기반 한국 테마·거시경제 캘린더 JSON PR 기여 체계
-  - GitHub Actions 기반 자동 Release APK 빌드
-- [ ] **Phase 3 · v2.0 (Optional Pro Cloud · Open-Core)**
-  - 공유 캐시 서버(Rust `axum`) 기반 **AI 1줄 급등락 요약** 및 모닝/클로징 브리핑
-  - 원격 푸시 알림(FCM), 멀티 기기 관심종목·알람 동기화
-  - 공식 상업용 실시간 시세 피드 연동 (원하는 사용자만 선택 이용)
-
----
-
-## ⚠️ 면책 고지 (Disclaimer)
-
-- 본 프로젝트는 **개인 학습 및 시장 정보 모니터링 목적의 오픈소스 도구**이며, 투자 자문·종목 추천·실계좌 주문/매매 실행 기능을 제공하지 않습니다.
-- v1.0은 공개 웹/API 데이터를 사용자 기기에서 직접 조회하므로 시세 지연, 누락, 오차가 발생할 수 있습니다. 모든 투자 판단과 책임은 사용자 본인에게 있습니다.
-- Bloomberg®는 Bloomberg Finance L.P.의 등록 상표이며, 본 프로젝트는 Bloomberg와 무관한 독립 오픈소스 프로젝트입니다.
-
----
-
-## 📄 라이선스 (License)
-
-[Apache License 2.0](LICENSE)

@@ -172,6 +172,31 @@ pub fn upcoming_eco_events_with_pins(
     events
 }
 
+/// v1.4.0 차트 마커용: 과거 포함 전체 정적 거시·실적 일정 (D-Day 필터 없음).
+pub fn all_eco_calendar_events() -> Vec<EcoEvent> {
+    let mut out = Vec::new();
+    for (json, cat) in [
+        (ECO_CALENDAR_JSON, EcoCategory::Macro),
+        (EARNINGS_CALENDAR_JSON, EcoCategory::Earnings),
+    ] {
+        let entries: Vec<StaticEcoEntry> = serde_json::from_str(json).unwrap_or_default();
+        for e in entries {
+            let Some((_, m, d)) = parse_ymd(&e.date) else { continue };
+            out.push(EcoEvent {
+                mm_dd: format!("{:02}/{:02}", m, d),
+                date: e.date,
+                title_ko: e.title_ko,
+                importance: e.importance,
+                d_day: 0,
+                d_day_label: String::new(),
+                category: cat,
+                symbol: e.symbol,
+            });
+        }
+    }
+    out
+}
+
 /// Returns upcoming macro + earnings events relative to KST today, sorted ascending by D-Day.
 pub fn upcoming_eco_events(now_utc_ts: i64, limit: usize) -> Vec<EcoEvent> {
     upcoming_eco_events_with_pins(now_utc_ts, &[], false, limit)

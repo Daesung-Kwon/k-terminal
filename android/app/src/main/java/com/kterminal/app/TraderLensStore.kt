@@ -35,6 +35,21 @@ object TraderLensStore {
     @Volatile
     private var loaded: Boolean = false
 
+    /** v1.4.0 프리셋 updated_at 표시 문구 (예: 업데이트 12/21 10:47 KST) */
+    @Volatile
+    var updatedLabel: String = ""
+        private set
+
+    fun localizeIndicators(items: List<String>): List<String> {
+        if (items.isEmpty()) return items
+        return try {
+            val arr = org.json.JSONArray(CoreBridge.localizeIndicatorsJson(org.json.JSONArray(items).toString()))
+            List(arr.length()) { i -> arr.optString(i, items.getOrElse(i) { "" }) }
+        } catch (_: Throwable) {
+            items
+        }
+    }
+
     private val loading = AtomicBoolean(false)
 
     fun normalizeTicker(raw: String): String {
@@ -67,6 +82,11 @@ object TraderLensStore {
             try {
                 val raw = CoreBridge.getPresetFeedJson()
                 cachedPresets = parseFeedJson(raw)
+                updatedLabel = try {
+                    CoreBridge.formatPresetUpdatedLabel(JSONObject(raw).optString("updated_at", ""))
+                } catch (_: Throwable) {
+                    ""
+                }
                 loaded = true
             } catch (_: Throwable) {
                 // Keep empty or previous cache without crashing

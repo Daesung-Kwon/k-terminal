@@ -1,5 +1,7 @@
 pub mod alerts;
+pub mod benchmark;
 pub mod eco;
+pub mod eco_markers;
 pub mod jni_bridge;
 pub mod market;
 pub mod models;
