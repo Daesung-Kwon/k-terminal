@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 pub const REMOTE_PRESETS_URL: &str =
-    "https://raw.githubusercontent.com/Daesung-Kwon/k-terminal/presets-data/presets/latest.json";
+    "https://raw.githubusercontent.com/simadeit/k-terminal/presets-data/presets/latest.json";
 
 const EMBEDDED_PRESETS_JSON: &str = include_str!("presets_fallback.json");
 const CACHE_TTL_SECS: i64 = 600;
@@ -348,5 +348,13 @@ mod tests {
         assert_eq!(feed.presets[1].author_handle, "@noname");
         let json = serde_json::to_string(&feed).unwrap();
         assert!(json.contains("\"author_name\":\"Neutral Author\""));
+    }
+
+    #[test]
+    fn test_default_remote_presets_url_points_to_simadeit_org() {
+        assert_eq!(
+            REMOTE_PRESETS_URL,
+            "https://raw.githubusercontent.com/simadeit/k-terminal/presets-data/presets/latest.json"
+        );
     }
 }
