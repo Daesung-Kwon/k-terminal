@@ -9,7 +9,7 @@ labels: bug
 - 기기 모델 / Device model: (예: SM-T713)
 - Android 버전 / Android version: (예: 7.0, API 24)
 - RAM:
-- 앱 버전 / App version: (예: v1.4.0, 또는 직접 빌드한 커밋)
+- 앱 버전 / App version: (예: v1.5.0, 또는 직접 빌드한 커밋)
 - 설치 방법 / Install method: GitHub Releases APK | 직접 빌드 / local build
 
 ## 재현 절차 / Steps to reproduce
