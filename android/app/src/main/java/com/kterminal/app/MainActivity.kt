@@ -1247,6 +1247,7 @@ class MainActivity : AppCompatActivity() {
         lastDetailRange = reqRange
         lastDetailFetchMs = System.currentTimeMillis()
         val seq = ++detailRequestSeq
+        gpVpSeq++
         if (showLoading) {
             tvGpStatus.visibility = View.VISIBLE
             tvGpStatus.text = sym + " " + reqRange + " 로딩 중"
@@ -2602,8 +2603,8 @@ class MainActivity : AppCompatActivity() {
             var aRet = 0.0
             var bRet = 0.0
             var alpha = 0.0
-            if (ok && overlay != null) {
-                val pts = overlay.optJSONArray("aligned_points")
+            if (ok) {
+                val pts = overlay?.optJSONArray("aligned_points")
                 val cnt = pts?.length() ?: 0
                 idx = IntArray(cnt)
                 ap = DoubleArray(cnt)
@@ -2675,11 +2676,15 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val seq = ++gpVpSeq
+        val reqSym = selectedSymbol
+        val reqRange = gpRange
         ioExecutor.execute {
             val profile = VolumeProfilePrefs.compute(json)
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 if (seq != gpVpSeq || !gpVpOn) return@post
+                if (reqSym != selectedSymbol || reqRange != gpRange) return@post
+                if (json != gpAssetCandlesJson) return@post
                 if (profile.ok && profile.count > 0) {
                     gpCandleChart.setVolumeProfile(
                         profile.lows,

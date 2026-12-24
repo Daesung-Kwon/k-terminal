@@ -263,6 +263,7 @@ class DetailActivity : AppCompatActivity() {
         tvChartStatus.visibility = View.VISIBLE
         tvChartStatus.text = "차트 불러오는 중"
         val reqRange = currentRange
+        detailVpSeq++
         ioExecutor.execute {
             val raw = try {
                 CoreBridge.fetchDetailJson(symbol, reqRange)
@@ -607,11 +608,14 @@ class DetailActivity : AppCompatActivity() {
             return
         }
         val seq = ++detailVpSeq
+        val reqRange = currentRange
         ioExecutor.execute {
             val profile = VolumeProfilePrefs.compute(json)
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 if (seq != detailVpSeq || !detailVpOn) return@post
+                if (reqRange != currentRange) return@post
+                if (json != detailCandlesJson) return@post
                 if (profile.ok && profile.count > 0) {
                     candleChartView.setVolumeProfile(
                         profile.lows,

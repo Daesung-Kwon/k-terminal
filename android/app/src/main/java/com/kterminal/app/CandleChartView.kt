@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.View
 import androidx.core.content.ContextCompat
 import java.util.Locale
@@ -31,10 +32,16 @@ class CandleChartView @JvmOverloads constructor(
         private const val MAX_EDGE_BADGES = 4
         private const val MAX_VP_BINS = 64
         private const val VP_MAX_WIDTH_FRAC = 0.25f
+        private const val VP_POC_LABEL = "POC"
     }
 
     private val density = resources.displayMetrics.density
-    private val sp = resources.displayMetrics.scaledDensity
+    // API 34+ scaledDensity 폐기. applyDimension(COMPLEX_UNIT_SP)는 minSdk 24에서도 동작한다.
+    private val sp = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_SP,
+        1f,
+        resources.displayMetrics
+    )
 
     private val colorUp = ContextCompat.getColor(context, R.color.kt_up)
     private val colorDown = ContextCompat.getColor(context, R.color.kt_down)
@@ -189,10 +196,21 @@ class CandleChartView @JvmOverloads constructor(
         pathEffect = DashPathEffect(floatArrayOf(4f * density, 3f * density), 0f)
     }
     private val vpPocLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xCCF59E0B.toInt()
+        color = 0xFFF59E0B.toInt()
         textSize = 8.5f * sp
         typeface = Typeface.MONOSPACE
     }
+    private val vpPocLabelBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xFF000000.toInt()
+    }
+    private val vpPocLabelBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = colorAmber
+    }
+    private val vpPocLabelWidth = vpPocLabelPaint.measureText(VP_POC_LABEL)
+    private val vpMinBarH = 0.7f * density
     private val vpLows = DoubleArray(MAX_VP_BINS)
     private val vpHighs = DoubleArray(MAX_VP_BINS)
     private val vpRatios = FloatArray(MAX_VP_BINS)
@@ -1076,7 +1094,7 @@ class CandleChartView @JvmOverloads constructor(
         if (vpCount <= 0 || plotW <= 0f || priceH <= 0f) return
         val plotRight = padLeft + plotW
         val maxW = plotW * VP_MAX_WIDTH_FRAC
-        val minH = 0.7f * density
+        val minH = vpMinBarH
         for (i in 0 until vpCount) {
             val ratio = vpRatios[i]
             if (ratio <= 0f) continue
@@ -1112,11 +1130,25 @@ class CandleChartView @JvmOverloads constructor(
         val plotRight = padLeft + plotW
         val py = padTop + ((maxPrice - poc) / priceSpan).toFloat() * priceH
         canvas.drawLine(padLeft, py, plotRight, py, vpPocLinePaint)
-        val label = "POC"
-        val tw = vpPocLabelPaint.measureText(label)
-        val lx = (plotRight - tw - 2f * density).coerceAtLeast(padLeft)
-        val ly = (py - 2f * density).coerceIn(padTop + 9f * density, padTop + priceH - 1f * density)
-        canvas.drawText(label, lx, ly, vpPocLabelPaint)
+
+        // 좌측 끝에 불투명 필을 깔아 최신 캔들·MA·우측 가격축과 겹치지 않게 한다.
+        val padH = 3f * density
+        val padV = 1.5f * density
+        val boxH = vpPocLabelPaint.textSize + padV * 2f
+        val left = padLeft + 4f * density
+        val boxTop = (py - boxH - 1f * density).coerceIn(
+            padTop + 1f * density,
+            padTop + priceH - boxH - 1f * density
+        )
+        tmpRect.set(left, boxTop, left + vpPocLabelWidth + padH * 2f, boxTop + boxH)
+        canvas.drawRect(tmpRect, vpPocLabelBgPaint)
+        canvas.drawRect(tmpRect, vpPocLabelBorderPaint)
+        canvas.drawText(
+            VP_POC_LABEL,
+            left + padH,
+            boxTop + boxH - padV,
+            vpPocLabelPaint
+        )
     }
 
     private fun drawEcoMarkers(canvas: Canvas, padLeft: Float, plotW: Float, padTop: Float, botY: Float, n: Int) {
