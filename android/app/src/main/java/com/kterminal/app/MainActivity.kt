@@ -213,6 +213,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnOpenFullscreen: TextView
     private lateinit var gpCandleChart: CandleChartView
     private lateinit var btnGpLens: TextView
+    private lateinit var btnGpVp: TextView
     private lateinit var btnGpPosition: TextView
     private lateinit var tvGpPositionPnl: TextView
     private lateinit var tvSigRsi: TextView
@@ -340,6 +341,7 @@ class MainActivity : AppCompatActivity() {
         btnOpenFullscreen = findViewById(R.id.btnOpenFullscreen)
         gpCandleChart = findViewById(R.id.gpCandleChart)
         btnGpLens = findViewById(R.id.btnGpLens)
+        btnGpVp = findViewById(R.id.btnGpVp)
         btnGpPosition = findViewById(R.id.btnGpPosition)
         tvGpPositionPnl = findViewById(R.id.tvGpPositionPnl)
         tvSigRsi = findViewById(R.id.tvSigRsi)
@@ -459,6 +461,7 @@ class MainActivity : AppCompatActivity() {
         setupFunctionKeys()
         setupGpPanel()
         setupGpBenchmark()
+        setupGpVolumeProfile()
         setupNewsToggle()
         setupV10Controls()
         setupBeginnerGuideModals()
@@ -1286,6 +1289,7 @@ class MainActivity : AppCompatActivity() {
                     gpAssetCandlesJson = assetCandlesJson
                     updateGpBenchChip()
                     refreshGpBenchmarkAndEco()
+                    refreshGpVolumeProfile()
                 }
             }
         }
@@ -2636,5 +2640,59 @@ class MainActivity : AppCompatActivity() {
     private fun fmtSignedPct(v: Double): String {
         val s = String.format(Locale.US, "%+.1f%%", v)
         return if (s == "-0.0%") "+0.0%" else s
+    }
+
+    // ================= 매물대 Volume Profile 오버레이 =================
+    private var gpVpOn = false
+    private var gpVpSeq = 0
+
+    private fun setupGpVolumeProfile() {
+        gpVpOn = VolumeProfilePrefs.isOn(this)
+        btnGpVp.setOnClickListener {
+            gpVpOn = !gpVpOn
+            VolumeProfilePrefs.setOn(this, gpVpOn)
+            updateGpVpChip()
+            refreshGpVolumeProfile()
+        }
+        updateGpVpChip()
+    }
+
+    private fun updateGpVpChip() {
+        btnGpVp.setBackgroundResource(if (gpVpOn) R.drawable.bg_fn_key_on else R.drawable.bg_fn_key_off)
+        btnGpVp.setTextColor(if (gpVpOn) colorAmber else colorBody)
+    }
+
+    /** 토글 OFF면 FFI·그리기를 건너뛴다. 계산은 백그라운드에서만 수행. */
+    private fun refreshGpVolumeProfile() {
+        if (!gpVpOn) {
+            gpVpSeq++
+            gpCandleChart.clearVolumeProfile()
+            return
+        }
+        val json = gpAssetCandlesJson
+        if (json.isNullOrEmpty()) {
+            gpCandleChart.clearVolumeProfile()
+            return
+        }
+        val seq = ++gpVpSeq
+        ioExecutor.execute {
+            val profile = VolumeProfilePrefs.compute(json)
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (seq != gpVpSeq || !gpVpOn) return@post
+                if (profile.ok && profile.count > 0) {
+                    gpCandleChart.setVolumeProfile(
+                        profile.lows,
+                        profile.highs,
+                        profile.ratios,
+                        profile.count,
+                        profile.pocIndex,
+                        profile.pocPrice
+                    )
+                } else {
+                    gpCandleChart.clearVolumeProfile()
+                }
+            }
+        }
     }
 }

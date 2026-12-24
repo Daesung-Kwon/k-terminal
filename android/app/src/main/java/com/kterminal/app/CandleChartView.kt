@@ -14,7 +14,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
- * Android 7 경량 캔들 + MA5/MA20 + 거래량 히스토그램 + 트레이더 렌즈 수평선 오버레이 차트 뷰
+ * Android 7 경량 캔들 + MA5/MA20 + 거래량 히스토그램 + 트레이더 렌즈 수평선 + 매물대 오버레이 차트 뷰
  * (onDraw 내 객체 할당 0건)
  */
 class CandleChartView @JvmOverloads constructor(
@@ -29,6 +29,8 @@ class CandleChartView @JvmOverloads constructor(
         private const val KIND_TARGET = 2
         private const val MAX_OVERLAY_LEVELS = 16
         private const val MAX_EDGE_BADGES = 4
+        private const val MAX_VP_BINS = 64
+        private const val VP_MAX_WIDTH_FRAC = 0.25f
     }
 
     private val density = resources.displayMetrics.density
@@ -170,6 +172,33 @@ class CandleChartView @JvmOverloads constructor(
         color = colorAmber
     }
     private val tmpRect = RectF()
+
+    // 매물대 오버레이: Paint/버퍼 사전 생성, onDraw 할당 0건. 토글 OFF면 그리기 생략.
+    private val vpBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0x338B98A5
+    }
+    private val vpPocBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0x38F59E0B
+    }
+    private val vpPocLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = 0x99F59E0B.toInt()
+        pathEffect = DashPathEffect(floatArrayOf(4f * density, 3f * density), 0f)
+    }
+    private val vpPocLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xCCF59E0B.toInt()
+        textSize = 8.5f * sp
+        typeface = Typeface.MONOSPACE
+    }
+    private val vpLows = DoubleArray(MAX_VP_BINS)
+    private val vpHighs = DoubleArray(MAX_VP_BINS)
+    private val vpRatios = FloatArray(MAX_VP_BINS)
+    private var vpCount = 0
+    private var vpPocIndex = -1
+    private var vpPocPrice = Double.NaN
     // v1.3.0 r3: 포지션 배지 불투명 다크 배경 (캔들·축 라벨 비침 방지)
     private val posBadgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -335,6 +364,40 @@ class CandleChartView @JvmOverloads constructor(
         if (activeOverlayLevels.isEmpty()) return
         activeOverlayLevels = emptyList()
         recomputeBoundsAndOverlays()
+        invalidate()
+    }
+
+    /** 매물대 구간을 고정 버퍼에 복사한다. count<=0 이면 오버레이를 끈다. */
+    fun setVolumeProfile(
+        lows: DoubleArray,
+        highs: DoubleArray,
+        ratios: FloatArray,
+        count: Int,
+        pocIndex: Int,
+        pocPrice: Double
+    ) {
+        val n = minOf(count, lows.size, highs.size, ratios.size, MAX_VP_BINS)
+        if (n <= 0) {
+            clearVolumeProfile()
+            return
+        }
+        for (i in 0 until n) {
+            vpLows[i] = lows[i]
+            vpHighs[i] = highs[i]
+            val r = ratios[i]
+            vpRatios[i] = if (r.isFinite()) r.coerceIn(0f, 1f) else 0f
+        }
+        vpCount = n
+        vpPocIndex = if (pocIndex in 0 until n) pocIndex else -1
+        vpPocPrice = pocPrice
+        invalidate()
+    }
+
+    fun clearVolumeProfile() {
+        if (vpCount == 0 && vpPocIndex < 0) return
+        vpCount = 0
+        vpPocIndex = -1
+        vpPocPrice = Double.NaN
         invalidate()
     }
 
@@ -614,6 +677,9 @@ class CandleChartView @JvmOverloads constructor(
             canvas.drawLine(padLeft, py, padLeft + plotW, py, prevClosePaint)
         }
 
+        // 매물대 막대는 캔들 뒤에 깔아 시인성을 유지한다.
+        drawVolumeProfileBars(canvas, padLeft, plotW, padTop, priceH, botY, priceSpan)
+
         // Candlesticks + Volume histogram
         val step = plotW / n.toFloat()
         val halfBody = (step * 0.34f).coerceIn(1.5f * density, 7f * density)
@@ -691,6 +757,8 @@ class CandleChartView @JvmOverloads constructor(
 
         if (ma20Started) canvas.drawPath(ma20Path, ma20Paint)
         if (ma5Started) canvas.drawPath(ma5Path, ma5Paint)
+
+        drawVolumeProfilePoc(canvas, padLeft, plotW, padTop, priceH, priceSpan)
 
         // v1.4.0 ECO 마커 (캔들 뒤가 아닌 위에 점선, 플롯 영역 내부)
         drawEcoMarkers(canvas, padLeft, plotW, padTop, botY, n)
@@ -994,6 +1062,61 @@ class CandleChartView @JvmOverloads constructor(
     private fun fmtPct(v: Double): String {
         val s = String.format(Locale.US, "%+.1f%%", v)
         return if (s == "-0.0%") "+0.0%" else s
+    }
+
+    private fun drawVolumeProfileBars(
+        canvas: Canvas,
+        padLeft: Float,
+        plotW: Float,
+        padTop: Float,
+        priceH: Float,
+        botY: Float,
+        priceSpan: Double
+    ) {
+        if (vpCount <= 0 || plotW <= 0f || priceH <= 0f) return
+        val plotRight = padLeft + plotW
+        val maxW = plotW * VP_MAX_WIDTH_FRAC
+        val minH = 0.7f * density
+        for (i in 0 until vpCount) {
+            val ratio = vpRatios[i]
+            if (ratio <= 0f) continue
+            var yTop = padTop + ((maxPrice - vpHighs[i]) / priceSpan).toFloat() * priceH
+            var yBot = padTop + ((maxPrice - vpLows[i]) / priceSpan).toFloat() * priceH
+            if (yBot < yTop) {
+                val tmp = yTop
+                yTop = yBot
+                yBot = tmp
+            }
+            if (yBot < padTop || yTop > botY) continue
+            if (yTop < padTop) yTop = padTop
+            if (yBot > botY) yBot = botY
+            if (yBot - yTop < minH) yBot = (yTop + minH).coerceAtMost(botY)
+            val w = maxW * ratio
+            if (w <= 0.4f) continue
+            tmpRect.set(plotRight - w, yTop, plotRight, yBot)
+            canvas.drawRect(tmpRect, if (i == vpPocIndex) vpPocBarPaint else vpBarPaint)
+        }
+    }
+
+    private fun drawVolumeProfilePoc(
+        canvas: Canvas,
+        padLeft: Float,
+        plotW: Float,
+        padTop: Float,
+        priceH: Float,
+        priceSpan: Double
+    ) {
+        if (vpCount <= 0) return
+        val poc = vpPocPrice
+        if (!poc.isFinite() || poc < minPrice || poc > maxPrice) return
+        val plotRight = padLeft + plotW
+        val py = padTop + ((maxPrice - poc) / priceSpan).toFloat() * priceH
+        canvas.drawLine(padLeft, py, plotRight, py, vpPocLinePaint)
+        val label = "POC"
+        val tw = vpPocLabelPaint.measureText(label)
+        val lx = (plotRight - tw - 2f * density).coerceAtLeast(padLeft)
+        val ly = (py - 2f * density).coerceIn(padTop + 9f * density, padTop + priceH - 1f * density)
+        canvas.drawText(label, lx, ly, vpPocLabelPaint)
     }
 
     private fun drawEcoMarkers(canvas: Canvas, padLeft: Float, plotW: Float, padTop: Float, botY: Float, n: Int) {

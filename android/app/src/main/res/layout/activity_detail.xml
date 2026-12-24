@@ -175,6 +175,25 @@
             android:visibility="gone" />
 
         <TextView
+            android:id="@+id/btnDetailVp"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:minHeight="48dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_fn_key_off"
+            android:clickable="true"
+            android:contentDescription="매물대"
+            android:focusable="true"
+            android:fontFamily="monospace"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="매물대"
+            android:textColor="@color/kt_text_body"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/btnAlertDetail"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
