@@ -300,7 +300,7 @@ object DetailPopup {
         body.addView(srcRow)
 
         f.footer.addView(tv(a, "공개 시장 관점 참고용, 투자 자문 아님", 10.5f, secondary), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        f.footer.addView(actionButton(a, "[X 원문 열기]", preset.sourceUrl, f.dialog), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(a, 40f)))
+        f.footer.addView(actionButton(a, "[X에서 원문 열기]", preset.sourceUrl, f.dialog), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(a, 40f)))
 
         showSized(a, f.dialog)
     }

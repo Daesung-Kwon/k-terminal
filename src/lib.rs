@@ -10,3 +10,4 @@ pub mod providers;
 pub mod search;
 pub mod signals;
 pub mod themes;
+pub mod volume_profile;

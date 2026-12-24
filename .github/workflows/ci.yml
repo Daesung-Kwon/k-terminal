@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-and-guards:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: cargo fmt (new volume profile module)
+        # main currently has rustfmt drift in older modules, so this gate
+        # checks the new engine that this workflow introduced.
+        run: rustfmt --edition 2021 --check src/volume_profile.rs
+
+      - name: cargo clippy
+        # Existing warnings are left as warnings so the current tree stays green.
+        run: cargo clippy --locked --all-targets
+
+      - name: cargo test
+        run: cargo test --locked
+
+      - name: PII and legacy URL guard
+        run: bash .github/scripts/guard_pii.sh
+
+      - name: Hot-path removeAllViews guard
+        run: bash .github/scripts/guard_remove_all_views.sh

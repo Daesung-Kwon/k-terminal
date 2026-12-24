@@ -20,4 +20,11 @@ object CoreBridge {
     external fun mapEcoMarkersJson(candlesJson: String, symbol: String): String
     external fun localizeIndicatorsJson(indicatorsJson: String): String
     external fun formatPresetUpdatedLabel(updatedAt: String): String
+
+    /**
+     * 캔들 JSON 배열로 Volume Profile(매물대)을 계산한다.
+     * binCount <= 0 이면 기본 16구간. 반환 JSON은 bins[].ratio 가 0.0..1.0.
+     * 기존 fetchDetailJson 계약은 변경하지 않는다.
+     */
+    external fun computeVolumeProfileJson(candlesJson: String, binCount: Int): String
 }
