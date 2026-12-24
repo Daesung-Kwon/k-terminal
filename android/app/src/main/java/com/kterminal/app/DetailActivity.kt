@@ -44,6 +44,7 @@ class DetailActivity : AppCompatActivity() {
     private lateinit var btnPinDetail: TextView
     private lateinit var candleChartView: CandleChartView
     private lateinit var btnDetailLens: TextView
+    private lateinit var btnDetailVp: TextView
     private lateinit var detailLensBar: LinearLayout
     private lateinit var detailLensDivider: View
     private lateinit var tvDetailLensStance: TextView
@@ -70,6 +71,9 @@ class DetailActivity : AppCompatActivity() {
     private var currentRange: String = "1D"
     private var selectedMetricIndex = 0
     private val metricCells = mutableListOf<Pair<LinearLayout, View>>()
+    private var detailVpOn = false
+    private var detailVpSeq = 0
+    private var detailCandlesJson: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,6 +99,7 @@ class DetailActivity : AppCompatActivity() {
         btnPinDetail = findViewById(R.id.btnPinDetail)
         candleChartView = findViewById(R.id.candleChartView)
         btnDetailLens = findViewById(R.id.btnDetailLens)
+        btnDetailVp = findViewById(R.id.btnDetailVp)
         detailLensBar = findViewById(R.id.detailLensBar)
         detailLensDivider = findViewById(R.id.detailLensDivider)
         tvDetailLensStance = findViewById(R.id.tvDetailLensStance)
@@ -142,6 +147,7 @@ class DetailActivity : AppCompatActivity() {
         }
         updateRangeButtons()
         btnDetailLens.setOnClickListener { toggleDetailLens() }
+        setupDetailVolumeProfile()
         val openDetailLensPopup = View.OnClickListener {
             val preset = detailLensPresets.getOrNull(detailLensIndex) ?: return@OnClickListener
             DetailPopup.showLensDetail(this, preset, lastCurrency)
@@ -263,10 +269,13 @@ class DetailActivity : AppCompatActivity() {
             } catch (_: Throwable) {
                 """{"ok":false,"error":"브리지 호출 오류"}"""
             }
+            val candlesJson = VolumeProfilePrefs.extractCandlesJson(raw)
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 if (currentRange == reqRange) {
                     applyDetailJson(raw)
+                    detailCandlesJson = candlesJson
+                    refreshDetailVolumeProfile()
                 }
             }
         }
@@ -565,5 +574,57 @@ class DetailActivity : AppCompatActivity() {
         btnAlertDetail.text = if (cnt > 0) "ALRT($cnt)" else "ALRT"
         // v1.2.1 CDO: 비활성 ALRT는 중립 테두리(#2F3336), 경보 설정 시에만 앰버
         btnAlertDetail.setBackgroundResource(if (cnt > 0) R.drawable.bg_fn_key_on else R.drawable.bg_fn_key_off)
+    }
+
+    private fun setupDetailVolumeProfile() {
+        detailVpOn = VolumeProfilePrefs.isOn(this)
+        btnDetailVp.setOnClickListener {
+            detailVpOn = !detailVpOn
+            VolumeProfilePrefs.setOn(this, detailVpOn)
+            updateDetailVpChip()
+            refreshDetailVolumeProfile()
+        }
+        updateDetailVpChip()
+    }
+
+    private fun updateDetailVpChip() {
+        btnDetailVp.setBackgroundResource(if (detailVpOn) R.drawable.bg_fn_key_on else R.drawable.bg_fn_key_off)
+        btnDetailVp.setTextColor(
+            ContextCompat.getColor(this, if (detailVpOn) R.color.kt_amber else R.color.kt_text_body)
+        )
+    }
+
+    /** 토글 OFF면 FFI·그리기를 건너뛴다. 계산은 백그라운드에서만 수행. */
+    private fun refreshDetailVolumeProfile() {
+        if (!detailVpOn) {
+            detailVpSeq++
+            candleChartView.clearVolumeProfile()
+            return
+        }
+        val json = detailCandlesJson
+        if (json.isNullOrEmpty()) {
+            candleChartView.clearVolumeProfile()
+            return
+        }
+        val seq = ++detailVpSeq
+        ioExecutor.execute {
+            val profile = VolumeProfilePrefs.compute(json)
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (seq != detailVpSeq || !detailVpOn) return@post
+                if (profile.ok && profile.count > 0) {
+                    candleChartView.setVolumeProfile(
+                        profile.lows,
+                        profile.highs,
+                        profile.ratios,
+                        profile.count,
+                        profile.pocIndex,
+                        profile.pocPrice
+                    )
+                } else {
+                    candleChartView.clearVolumeProfile()
+                }
+            }
+        }
     }
 }
