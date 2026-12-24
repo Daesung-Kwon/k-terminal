@@ -59,6 +59,7 @@ object PositionDialog {
         return if (v.isFinite() && v > 0.0) v else null
     }
 
+    @Suppress("DEPRECATION")
     fun show(
         a: Activity,
         symbol: String,
