@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use jni::objects::{JClass, JString};
-use jni::sys::{jlong, jstring};
+use jni::sys::{jint, jlong, jstring};
 use jni::JNIEnv;
 use serde::Serialize;
 
@@ -887,6 +887,36 @@ pub extern "system" fn Java_com_kterminal_app_CoreBridge_formatPresetUpdatedLabe
     to_jstring(&mut env, &out)
 }
 
+/// 입력: 캔들 JSON 배열, 구간 수(0이면 기본 16).
+/// 반환: VolumeProfile JSON. 빈 입력은 {"ok":false,...,"bins":[]}.
+/// 기존 Detail JSON 계약은 변경하지 않는다.
+pub fn volume_profile_json_str(candles_json: &str, bin_count: i64) -> String {
+    let candles = parse_candles_json(candles_json);
+    let bins = if bin_count <= 0 {
+        crate::volume_profile::DEFAULT_BIN_COUNT
+    } else {
+        bin_count as usize
+    };
+    let profile = crate::volume_profile::compute_volume_profile(&candles, bins);
+    serde_json::to_string(&profile).unwrap_or_else(|_| {
+        r#"{"ok":false,"bin_count":0,"price_low":0.0,"price_high":0.0,"poc_price":null,"poc_index":null,"total_volume":0.0,"bins":[]}"#.to_string()
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_kterminal_app_CoreBridge_computeVolumeProfileJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    candles: JString,
+    bin_count: jint,
+) -> jstring {
+    let c: String = env.get_string(&candles).map(|s| s.into()).unwrap_or_default();
+    let out = catch_unwind(AssertUnwindSafe(|| volume_profile_json_str(&c, bin_count as i64))).unwrap_or_else(|_| {
+        r#"{"ok":false,"bin_count":0,"price_low":0.0,"price_high":0.0,"poc_price":null,"poc_index":null,"total_volume":0.0,"bins":[]}"#.to_string()
+    });
+    to_jstring(&mut env, &out)
+}
+
 #[cfg(test)]
 mod v140_jni_tests {
     use super::*;
@@ -905,5 +935,26 @@ mod v140_jni_tests {
         let m: serde_json::Value = serde_json::from_str(&eco_markers_json_str("[]", "TSLA")).unwrap();
         assert!(m.as_array().unwrap().is_empty());
         assert_eq!(crate::presets::format_preset_updated_label("2026-12-21T10:47:00+09:00"), "업데이트 12/21 10:47 KST");
+    }
+
+    #[test]
+    fn test_volume_profile_json_roundtrip_keeps_detail_contract_separate() {
+        let candles = r#"[{"ts":1,"open":100,"high":110,"low":100,"close":105,"volume":10},{"ts":2,"open":190,"high":200,"low":190,"close":195,"volume":100}]"#;
+        let v: serde_json::Value = serde_json::from_str(&volume_profile_json_str(candles, 10)).unwrap();
+        assert_eq!(v["ok"], true);
+        assert_eq!(v["bin_count"], 10);
+        assert_eq!(v["poc_index"], 9);
+        assert!((v["poc_price"].as_f64().unwrap() - 195.0).abs() < 1e-9);
+        let bins = v["bins"].as_array().unwrap();
+        assert_eq!(bins.len(), 10);
+        for b in bins {
+            let r = b["ratio"].as_f64().unwrap();
+            assert!((0.0..=1.0).contains(&r));
+        }
+        let empty: serde_json::Value = serde_json::from_str(&volume_profile_json_str("[]", 16)).unwrap();
+        assert_eq!(empty["ok"], false);
+        assert!(empty["bins"].as_array().unwrap().is_empty());
+        let default_bins: serde_json::Value = serde_json::from_str(&volume_profile_json_str(candles, 0)).unwrap();
+        assert_eq!(default_bins["bin_count"], 16);
     }
 }

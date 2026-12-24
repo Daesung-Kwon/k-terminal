@@ -865,8 +865,8 @@ class MainActivity : AppCompatActivity() {
             tvGpLensStance.text = stanceText
             tvGpLensStance.setTextColor(stanceColor)
             tvGpLensSummary.text = activePreset.summaryKo
-            val staleMark = if (activePreset.stale) "·지연" else ""
-            tvGpLensMeta.text = "· " + activePreset.authorHandle + " (D+" + activePreset.ageDays + staleMark + ")"
+            val staleMark = if (activePreset.stale) " 지연" else ""
+            tvGpLensMeta.text = activePreset.authorHandle + " (D+" + activePreset.ageDays + staleMark + ")"
             gpLensBar.visibility = View.VISIBLE
             gpLensDivider.visibility = View.VISIBLE
         }
@@ -2617,7 +2617,7 @@ class MainActivity : AppCompatActivity() {
             val fIdx = idx
             val fAp = ap
             val fBp = bp
-            val head = sym + " " + fmtSignedPct(aRet) + " · " + bLabel + " " + fmtSignedPct(bRet) + " · 상대 "
+            val head = sym + " " + fmtSignedPct(aRet) + " " + bLabel + " " + fmtSignedPct(bRet) + " 상대 "
             val tail = fmtSignedPct(alpha)
             val pos = alpha >= 0.0
             mainHandler.post {

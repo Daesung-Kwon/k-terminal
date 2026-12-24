@@ -216,8 +216,8 @@ class DetailActivity : AppCompatActivity() {
             tvDetailLensStance.text = stanceText
             tvDetailLensStance.setTextColor(stanceColor)
             tvDetailLensSummary.text = activePreset.summaryKo
-            val staleMark = if (activePreset.stale) "·지연" else ""
-            tvDetailLensMeta.text = "· " + activePreset.authorHandle + " (D+" + activePreset.ageDays + staleMark + ")"
+            val staleMark = if (activePreset.stale) " 지연" else ""
+            tvDetailLensMeta.text = activePreset.authorHandle + " (D+" + activePreset.ageDays + staleMark + ")"
             detailLensBar.visibility = View.VISIBLE
             detailLensDivider.visibility = View.VISIBLE
         }
