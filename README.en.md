@@ -13,7 +13,7 @@ English · [한국어](README.md)
 </div>
 
 > [!NOTE]
-> The current public release is **`v1.4.0`**. The app fetches public quotes on the device. It does not provide login, live-account orders, or trade execution.
+> The current public release is **`v1.5.0`**. The app fetches public quotes on the device. It does not provide login, live-account orders, or trade execution.
 
 ---
 
@@ -86,20 +86,20 @@ flowchart LR
 | Bridge | `src/jni_bridge.rs` ↔ `CoreBridge.kt` | JSON strings between Rust and Kotlin. |
 | UI | `android/app/src/main/java/com/kterminal/app/` | XML layouts, `RecyclerView`, Canvas charts, in-place updates on the hot path. |
 
-The Volume Profile engine and `computeVolumeProfileJson` JNI are on `main`. The Canvas overlay UI is the next step.
+The Volume Profile Android Canvas overlay, `VP` toggle, and left-side opaque `POC` label ship in `v1.5.0`.
 
 ---
 
 ## On-device benchmark
 
-Measured on **`v1.4.0`**, Samsung Galaxy Tab S2 8.0 **`SM-T713`**, Android 7.0 (API 24), on **2026-12-25**. Results vary by device, build, and measurement conditions.
+Verified on **`v1.5.0`**, Samsung Galaxy Tab S2 8.0 **`SM-T713`**, Android 7.0 (API 24). Results vary by device, build, and measurement conditions.
 
 | Item | Result |
 |---|---|
-| Cold start | `1.11 s` (`1,107 ms`) |
-| TOTAL PSS | `41.7 MB` → `41.6 MB` after 10 s idle/refresh (`Δ -0.13 MB`). Under the 45 MB target |
-| Frames and jank | After `gfxinfo reset`, 12 s: Janky frames `0 (0.00%)`, `50th 12 ms / 90th 13 ms / 95th·99th 14 ms`, Missed Vsync `0` |
-| Stability | Crash, TLS, and JNI errors: `0` |
+| `VP` toggle, 8 s | Janky frames `0 (0.00%)`, `95th/99th 16 ms`, Slow UI thread `0` |
+| TOTAL PSS (`VP ON`) | `43.0 MB`. Under the 45 MB target |
+| `lintDebug` | `NewApi` `0` |
+| Kotlin warnings | `0` |
 
 Example `adb` commands are in [Quick start](#developers-and-contributors-build-and-test).
 
@@ -111,30 +111,28 @@ Example `adb` commands are in [Quick start](#developers-and-contributors-build-a
 
 **[Download the latest APK (GitHub Releases)](https://github.com/simadeit/k-terminal/releases/latest)**
 
-1. Download `k-terminal-v1.4.0.apk` from [Releases](https://github.com/simadeit/k-terminal/releases/latest) onto an Android 7.0+ device.
+1. Download `k-terminal-v1.5.0.apk` from [Releases](https://github.com/simadeit/k-terminal/releases/latest) onto an Android 7.0+ device.
 2. Allow **install unknown apps** (Settings → Security, or Settings → Apps → Special access).
 3. Open the APK, install, and launch.
 
-`v1.4.0` APK SHA-256 (same value as the release notes):
+Check the APK SHA-256 checksum on the matching [Releases](https://github.com/simadeit/k-terminal/releases/latest) page release notes.
 
-```text
-03e7c281d2d1c00daa0895af77f398616fe0e03843ea5638534d7128b5e87fc9
-```
+Example commands to hash the downloaded file:
 
 ```bash
 # Linux
-sha256sum k-terminal-v1.4.0.apk
+sha256sum k-terminal-v1.5.0.apk
 
 # macOS
-shasum -a 256 k-terminal-v1.4.0.apk
+shasum -a 256 k-terminal-v1.5.0.apk
 ```
 
 ```powershell
 # Windows PowerShell
-Get-FileHash .\k-terminal-v1.4.0.apk -Algorithm SHA256
+Get-FileHash .\k-terminal-v1.5.0.apk -Algorithm SHA256
 ```
 
-The printed hash should match the SHA-256 above.
+The printed hash should match the SHA-256 in the release notes.
 
 <a id="developers-and-contributors-build-and-test"></a>
 
@@ -197,7 +195,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution flow and technical r
 
 ## Screenshots
 
-The screenshots in this repository are **v1.0.1**, captured in 1280×800 landscape. Later features such as benchmark overlay, ECO markers, and trader lens may not appear in these images.
+The screenshots in this repository are **v1.0.1**, captured in 1280×800 landscape. Later features such as benchmark overlay, ECO markers, trader lens, and the Volume Profile overlay may not appear in these images.
 
 | Main 4-pane (`WEI` · `GP` · `FX` · `TOP`) | Korean themes (`RV`) + macro calendar (`ECO`) |
 |---|---|
@@ -217,6 +215,7 @@ The screenshots in this repository are **v1.0.1**, captured in 1280×800 landsca
 - **Manual position and signal strip:** average / target / stop lines, one-line P&L, RSI, moving averages, 52-week position.
 - **Benchmark overlay (`v1.4.0`):** vs SPY / vs QQQ / vs KOSPI period returns.
 - **ECO markers (`v1.4.0`):** FOMC, CPI, and earnings dates on 1M/3M charts.
+- **Volume Profile (`v1.5.0`):** Android Canvas overlay, `VP` toggle, and a left-side opaque `POC` label.
 - **No-browser fallback:** if no browser can open a source link, the app copies the URL and explains the next step.
 
 ---
@@ -244,7 +243,7 @@ k-terminal/
 │   └── bin/kterm_cli.rs         #   host CLI
 │
 ├── android/                     # API 24+ native app
-│   ├── app/build.gradle.kts     #   minSdk 24, versionName 1.4.0
+│   ├── app/build.gradle.kts     #   minSdk 24, versionName 1.5.0
 │   └── app/src/main/
 │       ├── AndroidManifest.xml  #   INTERNET permission, landscape
 │       ├── java/com/kterminal/app/
@@ -272,10 +271,10 @@ k-terminal/
 | **Done (`v1.4.0` app)** | 4-pane console, Korean/choseong search, Korean colors, landscape desk, local alerts, themes and ECO | ✅ Implemented |
 | | Trader lens, manual position, signal strip | ✅ Implemented |
 | | Benchmark overlay, ECO chart markers | ✅ Implemented |
+| **Done (`v1.5.0` app)** | Volume Profile Android Canvas overlay + `VP` toggle + left-side opaque `POC` label | ✅ Implemented |
 | **Done (`main` core and CI)** | Volume Profile engine + JNI (`computeVolumeProfileJson`) | ✅ Implemented |
 | | Least-privilege CI (`contents: read`), `cargo test --locked`, clippy, PII guard, `removeAllViews()` guard | ✅ Implemented |
-| **Next** | Volume Profile Canvas overlay UI | 🗓️ Planned |
-| | More old-tablet device tests | 🗓️ Planned |
+| **Next** | More old-tablet device tests | 🗓️ Planned |
 | | Community theme and calendar data contributions | 🗓️ Planned |
 
 The roadmap is a plan, not a promise of dates or delivery.

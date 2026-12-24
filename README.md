@@ -13,7 +13,7 @@
 </div>
 
 > [!NOTE]
-> 현재 공개 릴리스는 **`v1.4.0`** 입니다. 앱은 공개 시세를 기기에서 직접 조회하며, 로그인·실계좌 주문·매매 실행은 제공하지 않습니다.
+> 현재 공개 릴리스는 **`v1.5.0`** 입니다. 앱은 공개 시세를 기기에서 직접 조회하며, 로그인·실계좌 주문·매매 실행은 제공하지 않습니다.
 
 ---
 
@@ -92,7 +92,7 @@ flowchart LR
 | 연결 | `src/jni_bridge.rs` ↔ `CoreBridge.kt` | JSON 문자열로 Rust와 Kotlin을 연결합니다. |
 | 화면 | `android/app/src/main/java/com/kterminal/app/` | XML 레이아웃, `RecyclerView`, Canvas 차트. 핫패스에서 뷰를 통째로 다시 만들지 않도록 인플레이스 갱신을 유지합니다. |
 
-Volume Profile 계산 엔진과 `computeVolumeProfileJson` JNI는 `main`에 들어 있습니다. 차트 위 Canvas 오버레이 UI는 다음 단계입니다.
+매물대(Volume Profile) Android Canvas 오버레이, `VP` 토글, 좌측 불투명 `POC` 라벨은 `v1.5.0`에 포함됩니다.
 
 ---
 
@@ -100,14 +100,14 @@ Volume Profile 계산 엔진과 `computeVolumeProfileJson` JNI는 `main`에 들�
 
 ## 실기기 성능 실측
 
-아래 수치는 **`v1.4.0`**, Samsung Galaxy Tab S2 8.0 **`SM-T713`**, Android 7.0 (API 24)에서 **2026-12-25**에 측정한 값입니다. 기기·빌드·측정 시점에 따라 달라질 수 있습니다.
+아래 수치는 **`v1.5.0`**, Samsung Galaxy Tab S2 8.0 **`SM-T713`**, Android 7.0 (API 24)에서 검증한 값입니다. 기기·빌드·측정 시점에 따라 달라질 수 있습니다.
 
 | 항목 | 결과 |
 |---|---|
-| Cold Start | `1.11초` (`1,107ms`) |
-| TOTAL PSS | `41.7 MB` → 10초 유휴/갱신 후 `41.6 MB` (`Δ -0.13 MB`). 목표 45 MB 이하 통과 |
-| 프레임·쟁크 | `gfxinfo reset` 후 12초: Janky frames `0건 (0.00%)`, `50th 12ms / 90th 13ms / 95th·99th 14ms`, Missed Vsync `0건` |
-| 안정성 | 크래시·TLS·JNI 오류 `0건` |
+| `VP` 토글 8초 | Janky frames `0건 (0.00%)`, `95th/99th 16ms`, Slow UI thread `0` |
+| TOTAL PSS (`VP ON`) | `43.0 MB`. 목표 45 MB 이하 통과 |
+| `lintDebug` | `NewApi` `0건` |
+| Kotlin 경고 | `0건` |
 
 측정에 사용한 명령 예시는 [빠른 시작](#개발자기여자-빌드-및-테스트)에 있습니다.
 
@@ -121,32 +121,28 @@ Volume Profile 계산 엔진과 `computeVolumeProfileJson` JNI는 `main`에 들�
 
 **[최신 APK 다운로드 (GitHub Releases)](https://github.com/simadeit/k-terminal/releases/latest)**
 
-1. [Releases](https://github.com/simadeit/k-terminal/releases/latest)에서 `k-terminal-v1.4.0.apk`를 Android 7.0 이상 기기로 내려받습니다.
+1. [Releases](https://github.com/simadeit/k-terminal/releases/latest)에서 `k-terminal-v1.5.0.apk`를 Android 7.0 이상 기기로 내려받습니다.
 2. 설치 화면에서 **출처를 알 수 없는 앱 허용**을 켭니다. (설정 → 보안, 또는 설정 → 앱 → 특별한 접근)
 3. 받은 APK를 눌러 설치한 뒤 실행합니다.
 
-`v1.4.0` APK SHA-256 (릴리스 노트와 동일):
+APK SHA-256 체크섬은 [Releases](https://github.com/simadeit/k-terminal/releases/latest) 페이지의 해당 릴리스 노트에서 확인합니다.
 
-```text
-03e7c281d2d1c00daa0895af77f398616fe0e03843ea5638534d7128b5e87fc9
-```
-
-내려받은 파일이 위 값과 같은지 확인하는 예시입니다.
+내려받은 파일의 해시를 계산하는 예시입니다.
 
 ```bash
 # Linux
-sha256sum k-terminal-v1.4.0.apk
+sha256sum k-terminal-v1.5.0.apk
 
 # macOS
-shasum -a 256 k-terminal-v1.4.0.apk
+shasum -a 256 k-terminal-v1.5.0.apk
 ```
 
 ```powershell
 # Windows PowerShell
-Get-FileHash .\k-terminal-v1.4.0.apk -Algorithm SHA256
+Get-FileHash .\k-terminal-v1.5.0.apk -Algorithm SHA256
 ```
 
-출력된 해시가 위 SHA-256과 같으면 파일이 릴리스와 일치합니다.
+출력된 해시가 릴리스 노트의 SHA-256과 같으면 파일이 릴리스와 일치합니다.
 
 <a id="개발자기여자-빌드-및-테스트"></a>
 
@@ -213,7 +209,7 @@ adb shell dumpsys gfxinfo com.kterminal.app
 
 ## 화면 미리보기
 
-저장소의 스크린샷은 **v1.0.1**, 1280×800 가로 거치 화면입니다. 이후 버전의 벤치마크 겹쳐보기·ECO 마커·트레이더 렌즈는 이 이미지에 없을 수 있습니다.
+저장소의 스크린샷은 **v1.0.1**, 1280×800 가로 거치 화면입니다. 이후 버전의 벤치마크 겹쳐보기·ECO 마커·트레이더 렌즈·매물대 오버레이는 이 이미지에 없을 수 있습니다.
 
 | 메인 4분할 (`WEI` · `GP` · `FX` · `TOP`) | 한국 테마 6종(`RV`) + 거시 캘린더(`ECO`) |
 |---|---|
@@ -233,6 +229,7 @@ adb shell dumpsys gfxinfo com.kterminal.app
 - **수동 포지션 · 시그널 스트립:** 평단·목표·손절 수평선과 손익 1줄, RSI · 이평 · 52주 위치.
 - **벤치마크 비교 (`v1.4.0`):** vs SPY / vs QQQ / vs 코스피 기간 수익률 비교.
 - **ECO 마커 (`v1.4.0`):** 1M/3M 차트에 FOMC · CPI · 실적 발표일을 표시합니다.
+- **매물대 (`v1.5.0`):** Android Canvas 오버레이, `VP` 토글, 좌측 불투명 `POC` 라벨.
 - **브라우저 미설치 폴백:** 원문 링크를 열 브라우저가 없으면 링크를 클립보드에 복사하고 다음 행동을 안내합니다.
 
 ---
@@ -262,7 +259,7 @@ k-terminal/
 │   └── bin/kterm_cli.rs         #   호스트용 CLI
 │
 ├── android/                     # API 24+ 네이티브 앱
-│   ├── app/build.gradle.kts     #   minSdk 24, versionName 1.4.0
+│   ├── app/build.gradle.kts     #   minSdk 24, versionName 1.5.0
 │   └── app/src/main/
 │       ├── AndroidManifest.xml  #   INTERNET 권한, 가로 거치
 │       ├── java/com/kterminal/app/
@@ -292,10 +289,10 @@ k-terminal/
 | **완료 (`v1.4.0` 앱)** | 4분할 콘솔, 한글·초성 검색, 한국식 등락색, 가로 거치, 로컬 경보, 테마·ECO | ✅ 구현 |
 | | 트레이더 렌즈, 수동 포지션, 시그널 스트립 | ✅ 구현 |
 | | 벤치마크 겹쳐보기, ECO 차트 마커 | ✅ 구현 |
+| **완료 (`v1.5.0` 앱)** | 매물대(Volume Profile) Android Canvas 오버레이 + `VP` 토글 + 좌측 불투명 `POC` 라벨 | ✅ 구현 |
 | **완료 (`main` 코어·CI)** | Volume Profile 계산 엔진 + JNI (`computeVolumeProfileJson`) | ✅ 구현 |
 | | 최소 권한 CI (`contents: read`), `cargo test --locked`, clippy, PII 가드, `removeAllViews()` 가드 | ✅ 구현 |
-| **다음 단계** | 매물대 Canvas 오버레이 UI | 🗓️ 예정 |
-| | 추가 구형 태블릿 실기기 테스트 | 🗓️ 예정 |
+| **다음 단계** | 추가 구형 태블릿 실기기 테스트 | 🗓️ 예정 |
 | | 커뮤니티 테마·캘린더 데이터 기여 | 🗓️ 예정 |
 
 로드맵은 계획이며, 날짜나 제공을 약속하지 않습니다.
