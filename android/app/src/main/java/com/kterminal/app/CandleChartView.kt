@@ -966,7 +966,7 @@ class CandleChartView @JvmOverloads constructor(
 
         val priceSpan = if (maxPrice - minPrice < 1e-9) 1.0 else (maxPrice - minPrice)
 
-        // 1D 전일 종가 실선 기준선. 1W/1M/3M에서는 그리지 않는다.
+        // 1D 전일 종가 실선 기준선. 1W/1M/3M/1Y/5Y/MAX에서는 그리지 않는다.
         val pc = prevClose
         if (ChartPrevClose.visible(chartRange, pc, minPrice, maxPrice) && pc != null) {
             val py = ChartPrevClose.yForPrice(pc, minPrice, maxPrice, padTop, priceH)
@@ -982,7 +982,7 @@ class CandleChartView @JvmOverloads constructor(
         val visCount = visEnd - visStart
         if (visCount < 2) return
         val step = plotW / visCount.toFloat()
-        val halfBody = (step * 0.34f).coerceIn(1.5f * density, 7f * density)
+        val halfBody = ChartCandleBody.halfBodyPx(step, 14f * density)
         val minBodyH = 1.5f * density
 
         ma5Path.reset()
@@ -1594,7 +1594,7 @@ class CandleChartView @JvmOverloads constructor(
         // 거래량 히스토그램 유지
         val cn = closes.size
         val step = plotW / n.toFloat()
-        val halfBody = (step * 0.34f).coerceIn(1.5f * density, 7f * density)
+        val halfBody = ChartCandleBody.halfBodyPx(step, 14f * density)
         for (i in 0 until cn) {
             val vol = volumes[i]
             if (vol > 0L) {

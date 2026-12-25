@@ -103,11 +103,17 @@ class ChartCrosshairTest {
         assertEquals("2026-12-24", ChartCrosshair.formatHudTimeForRange(ts, "1W"))
         assertEquals("2026-12-24", ChartCrosshair.formatHudTimeForRange(ts, "1M"))
         assertEquals("2026-12-24", ChartCrosshair.formatHudTimeForRange(ts, "3M"))
+        assertEquals("2026-12-24", ChartCrosshair.formatHudTimeForRange(ts, "1Y"))
+        assertEquals("2026-12-24", ChartCrosshair.formatHudTimeForRange(ts, "5Y"))
+        assertEquals("2026-12", ChartCrosshair.formatHudTimeForRange(ts, "MAX"))
         assertEquals("12-24 15:30", ChartCrosshair.formatHudTimeForRange(ts, "1d"))
         assertEquals("", ChartCrosshair.formatHudTimeForRange(0L, "1D"))
         assertTrue(ChartCrosshair.hudUsesIntradayClock("1D"))
         assertFalse(ChartCrosshair.hudUsesIntradayClock("1W"))
         assertFalse(ChartCrosshair.hudUsesIntradayClock("1M"))
         assertFalse(ChartCrosshair.hudUsesIntradayClock("3M"))
+        assertFalse(ChartCrosshair.hudUsesIntradayClock("1Y"))
+        assertFalse(ChartCrosshair.hudUsesIntradayClock("5Y"))
+        assertFalse(ChartCrosshair.hudUsesIntradayClock("MAX"))
     }
 }

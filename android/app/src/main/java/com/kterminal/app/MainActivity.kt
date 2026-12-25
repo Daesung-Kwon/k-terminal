@@ -795,7 +795,10 @@ class MainActivity : AppCompatActivity() {
             "1D" to findViewById(R.id.btnGp1D),
             "1W" to findViewById(R.id.btnGp1W),
             "1M" to findViewById(R.id.btnGp1M),
-            "3M" to findViewById(R.id.btnGp3M)
+            "3M" to findViewById(R.id.btnGp3M),
+            "1Y" to findViewById(R.id.btnGp1Y),
+            "5Y" to findViewById(R.id.btnGp5Y),
+            "MAX" to findViewById(R.id.btnGpMax)
         )
         gpRangeButtons.forEach { (range, btn) ->
             btn.setOnClickListener {
@@ -2385,7 +2388,8 @@ class MainActivity : AppCompatActivity() {
     private var sigRsiNeeds3M = false
     private var sigMaNeeds3M = false
 
-    private fun isIntradayGpRange(): Boolean = gpRange == "1D" || gpRange == "1W"
+    private fun needsDailySignalLookup(): Boolean =
+        gpRange == "1D" || gpRange == "1W" || gpRange == "5Y" || gpRange == "MAX"
 
     private fun showGpSignalsLoading() {
         val sec = colorSecondary
@@ -2410,7 +2414,7 @@ class MainActivity : AppCompatActivity() {
         val down = ContextCompat.getColor(this, R.color.kt_down)
         val neutral = 0xFF9CA3AF.toInt()
         val rsi = data.sigRsi
-        if (rsi == null && isIntradayGpRange()) {
+        if (rsi == null && needsDailySignalLookup()) {
             // 일봉 캐시 미로드: 데이터 부족이 아니라 3M 조회로 안내
             sigRsiNeeds3M = true
             tvSigRsi.text = "RSI (3M 조회)"
@@ -2429,7 +2433,7 @@ class MainActivity : AppCompatActivity() {
         }
         val label = data.sigMaLabel
         if (data.sigMaTrend.isEmpty() || data.sigMaTrend == "null" || label.isEmpty() || label == "null") {
-          if (isIntradayGpRange()) {
+          if (needsDailySignalLookup()) {
             sigMaNeeds3M = true
             tvSigMa.text = "이평 (3M 조회)"
             tvSigMa.setTextColor(colorAmber)
@@ -2579,7 +2583,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val total = try { org.json.JSONArray(assetJson).length() } catch (_: Throwable) { 0 }
-        // ECO 마커: 일봉 기간(1M/3M)만
+        // ECO 마커: 일봉 기간(1M/3M/1Y)만
         val ecoRange = range == "1M" || range == "3M" || range == "1Y"
         val ecoKey = sym + "|" + range + "|" + assetJson.length
         if (ecoKey != gpEcoKey) {

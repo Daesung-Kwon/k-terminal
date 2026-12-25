@@ -371,6 +371,9 @@ pub fn yahoo_chart_url_with_range(symbol: &str, range: &str) -> String {
         "1W" => ("1h", "5d"),
         "1M" => ("1d", "1mo"),
         "3M" => ("1d", "3mo"),
+        "1Y" => ("1d", "1y"),
+        "5Y" => ("1wk", "5y"),
+        "MAX" => ("1mo", "max"),
         _ => ("15m", "1d"),
     };
     format!(
@@ -652,6 +655,26 @@ mod prev_close_unification_tests {
         ];
         assert_eq!(resolve_session_open("3M", &candles, Some(388.10)), Some(388.10));
         assert_eq!(resolve_session_open("3M", &candles, None), Some(388.10));
+    }
+
+    #[test]
+    fn yahoo_chart_url_maps_short_and_long_ranges() {
+        let one_day = yahoo_chart_url_with_range("TSLA", "1D");
+        assert!(one_day.contains("interval=15m&range=1d"), "{one_day}");
+        let one_week = yahoo_chart_url_with_range("TSLA", "1w");
+        assert!(one_week.contains("interval=1h&range=5d"), "{one_week}");
+        let one_month = yahoo_chart_url_with_range("TSLA", "1M");
+        assert!(one_month.contains("interval=1d&range=1mo"), "{one_month}");
+        let three_month = yahoo_chart_url_with_range("TSLA", "3M");
+        assert!(three_month.contains("interval=1d&range=3mo"), "{three_month}");
+        let one_year = yahoo_chart_url_with_range("TSLA", "1Y");
+        assert!(one_year.contains("interval=1d&range=1y"), "{one_year}");
+        let five_year = yahoo_chart_url_with_range("TSLA", "5y");
+        assert!(five_year.contains("interval=1wk&range=5y"), "{five_year}");
+        let max_range = yahoo_chart_url_with_range("TSLA", "MAX");
+        assert!(max_range.contains("interval=1mo&range=max"), "{max_range}");
+        let fallback = yahoo_chart_url_with_range("TSLA", "unknown");
+        assert!(fallback.contains("interval=15m&range=1d"), "{fallback}");
     }
 
     #[test]

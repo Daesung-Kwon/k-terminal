@@ -17,8 +17,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.concurrent.Executors
 
 class DetailActivity : AppCompatActivity() {
@@ -145,7 +143,10 @@ class DetailActivity : AppCompatActivity() {
             "1D" to findViewById(R.id.btnRange1D),
             "1W" to findViewById(R.id.btnRange1W),
             "1M" to findViewById(R.id.btnRange1M),
-            "3M" to findViewById(R.id.btnRange3M)
+            "3M" to findViewById(R.id.btnRange3M),
+            "1Y" to findViewById(R.id.btnRange1Y),
+            "5Y" to findViewById(R.id.btnRange5Y),
+            "MAX" to findViewById(R.id.btnRangeMax)
         )
         rangeButtons.forEach { (range, btn) ->
             btn.setOnClickListener {
@@ -282,133 +283,84 @@ class DetailActivity : AppCompatActivity() {
             } catch (_: Throwable) {
                 """{"ok":false,"error":"브리지 호출 오류"}"""
             }
-            val candlesJson = VolumeProfilePrefs.extractCandlesJson(raw)
+            val parsed = DetailJsonParser.parse(raw)
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 if (currentRange == reqRange) {
-                    applyDetailJson(raw)
-                    detailCandlesJson = candlesJson
+                    applyDetailParsed(parsed)
+                    detailCandlesJson = parsed.candlesJson
                     refreshDetailVolumeProfile()
                 }
             }
         }
     }
 
-    private fun applyDetailJson(raw: String) {
-        try {
-            val root = JSONObject(raw)
-            val ok = root.optBoolean("ok", false)
-            val quoteObj = root.optJSONObject("quote")
-            var currency = ""
-
-            if (quoteObj != null) {
-                currency = quoteObj.optString("currency", "")
-                val nameKo = quoteObj.optString("name_ko", symbol)
-                val price = quoteObj.optDouble("price", 0.0)
-                val change = quoteObj.optDouble("change", 0.0)
-                val changePct = quoteObj.optDouble("change_pct", 0.0)
-
-                tvDetailName.text = nameKo
-                tvDetailSymbol.text = quoteObj.optString("symbol", symbol)
-                lastPrice = price
-                lastCurrency = currency
-                val sess = quoteObj.optString("session", "")
-                if (sess.isNotEmpty() && sess != "null") {
-                    tvDetailSession.text = sess
-                    tvDetailSession.visibility = View.VISIBLE
-                } else {
-                    tvDetailSession.visibility = View.GONE
-                }
-                tvDetailPrice.text = Formatters.formatPriceDisplay(price, currency, krwMode, usdKrw)
-                tvDetailChange.text = Formatters.formatChangeFullDisplay(change, changePct, currency, krwMode, usdKrw)
-                tvDetailChange.setTextColor(Formatters.changeColor(this, changePct))
-            }
-
-            val rawPrevClose = if (root.has("prev_close") && !root.isNull("prev_close")) {
-                root.optDouble("prev_close")
-            } else null
-            val quotePrice = quoteObj?.optDouble("price", Double.NaN)?.takeIf { it.isFinite() }
-            val quoteChange = if (quoteObj != null && quoteObj.has("change") && !quoteObj.isNull("change")) {
-                quoteObj.optDouble("change")
-            } else null
-            val prevClose = ChartSessionSync.resolvePrevClose(rawPrevClose, quotePrice, quoteChange)
-
-            val vol = if (root.has("volume") && !root.isNull("volume")) {
-                root.optLong("volume", 0L)
-            } else null
-
-            tvOhlcHigh.text = formatOptNum(root, "day_high", currency)
-            tvOhlcLow.text = formatOptNum(root, "day_low", currency)
-            tvOhlcPrev.text = prevClose?.let { Formatters.formatPrice(it, currency) } ?: "-"
-            tvOhlcVol.text = Formatters.formatVolumeCompact(vol, currency, symbol).ifEmpty { "-" }
-
-            val payloadOpen = if (root.has("open") && !root.isNull("open")) {
-                root.optDouble("open")
-            } else null
-            var firstCandleOpen: Double? = null
-            var lastCandleOpen: Double? = null
-
-            val candlesArr = root.optJSONArray("candles")
-            if (candlesArr != null && candlesArr.length() >= 2) {
-                val n = candlesArr.length()
-                val opens = DoubleArray(n)
-                val highs = DoubleArray(n)
-                val lows = DoubleArray(n)
-                val closes = DoubleArray(n)
-                val vols = LongArray(n)
-                val timestamps = LongArray(n)
-                for (i in 0 until n) {
-                    val c = candlesArr.optJSONObject(i) ?: continue
-                    opens[i] = c.optDouble("open", 0.0)
-                    highs[i] = c.optDouble("high", 0.0)
-                    lows[i] = c.optDouble("low", 0.0)
-                    closes[i] = c.optDouble("close", 0.0)
-                    vols[i] = c.optLong("volume", 0L)
-                    timestamps[i] = c.optLong("ts", 0L)
-                }
-                firstCandleOpen = opens.firstOrNull { it.isFinite() && it > 0.0 }
-                lastCandleOpen = opens.lastOrNull { it.isFinite() && it > 0.0 }
-                tvChartStatus.visibility = View.GONE
-                candleChartView.setChartRange(currentRange)
-                candleChartView.setCandles(opens, highs, lows, closes, vols, prevClose, currency, timestamps)
-            } else {
-                val pointsArr = root.optJSONArray("points")
-                if (pointsArr != null && pointsArr.length() >= 2) {
-                    val n = pointsArr.length()
-                    val vals = DoubleArray(n) { i -> pointsArr.optJSONObject(i)?.optDouble("close", 0.0) ?: 0.0 }
-                    val zeros = LongArray(n)
-                    val pointTs = LongArray(n) { i -> pointsArr.optJSONObject(i)?.optLong("ts", 0L) ?: 0L }
-                    firstCandleOpen = vals.firstOrNull { it.isFinite() && it > 0.0 }
-                    lastCandleOpen = vals.lastOrNull { it.isFinite() && it > 0.0 }
-                    tvChartStatus.visibility = View.GONE
-                    candleChartView.setChartRange(currentRange)
-                    candleChartView.setCandles(vals, vals, vals, vals, zeros, prevClose, currency, pointTs)
-                } else {
-                    tvChartStatus.visibility = View.VISIBLE
-                    tvChartStatus.text = if (ok) "차트 데이터 부족" else root.optString("error", "조회 실패")
-                }
-            }
-            val sessionOpen = ChartSessionSync.resolveSessionOpen(
-                currentRange, payloadOpen, firstCandleOpen, lastCandleOpen, quotePrice
-            )
-            tvOhlcOpen.text = sessionOpen?.let { Formatters.formatPrice(it, currency) } ?: "-"
-
-            renderMetricsGrid(root.optJSONArray("metrics"))
-            renderRelatedNews(root.optJSONArray("news"))
-
-            val ramMb = (Debug.getPss() / 1024L).coerceAtLeast(1L)
-            lastDetailStatusText = "| $symbol ($currentRange) | GP / DES / CN | RAM ${ramMb}MB | K-TERMINAL v${BuildConfig.VERSION_NAME}"
-            applyDetailStatusBar()
-        } catch (_: Exception) {
+    private fun applyDetailParsed(parsed: DetailJsonParser.Parsed) {
+        if (parsed.parseError) {
             tvChartStatus.visibility = View.VISIBLE
             tvChartStatus.text = "상세 데이터 파싱 오류"
+            return
         }
+        val currency = parsed.currency
+        if (parsed.price != null && parsed.changePct != null) {
+            tvDetailName.text = parsed.nameKo ?: symbol
+            tvDetailSymbol.text = parsed.symbol ?: symbol
+            lastPrice = parsed.price
+            lastCurrency = currency
+            val sess = parsed.session
+            if (!sess.isNullOrEmpty()) {
+                tvDetailSession.text = sess
+                tvDetailSession.visibility = View.VISIBLE
+            } else {
+                tvDetailSession.visibility = View.GONE
+            }
+            tvDetailPrice.text = Formatters.formatPriceDisplay(parsed.price, currency, krwMode, usdKrw)
+            tvDetailChange.text = Formatters.formatChangeFullDisplay(
+                parsed.change ?: 0.0,
+                parsed.changePct,
+                currency,
+                krwMode,
+                usdKrw
+            )
+            tvDetailChange.setTextColor(Formatters.changeColor(this, parsed.changePct))
+        }
+
+        val prevClose = parsed.prevClose
+        tvOhlcHigh.text = parsed.dayHigh?.let { Formatters.formatPrice(it, currency) } ?: "-"
+        tvOhlcLow.text = parsed.dayLow?.let { Formatters.formatPrice(it, currency) } ?: "-"
+        tvOhlcPrev.text = prevClose?.let { Formatters.formatPrice(it, currency) } ?: "-"
+        tvOhlcVol.text = Formatters.formatVolumeCompact(parsed.volume, currency, symbol).ifEmpty { "-" }
+
+        val opens = parsed.opens
+        val highs = parsed.highs
+        val lows = parsed.lows
+        val closes = parsed.closes
+        val vols = parsed.vols
+        if (opens != null && highs != null && lows != null && closes != null && vols != null) {
+            tvChartStatus.visibility = View.GONE
+            candleChartView.setChartRange(currentRange)
+            candleChartView.setCandles(opens, highs, lows, closes, vols, prevClose, currency, parsed.timestamps)
+        } else {
+            tvChartStatus.visibility = View.VISIBLE
+            tvChartStatus.text = if (parsed.ok) "차트 데이터 부족" else parsed.error.ifEmpty { "조회 실패" }
+        }
+        val sessionOpen = ChartSessionSync.resolveSessionOpen(
+            currentRange, parsed.payloadOpen, parsed.firstCandleOpen, parsed.lastCandleOpen, parsed.price
+        )
+        tvOhlcOpen.text = sessionOpen?.let { Formatters.formatPrice(it, currency) } ?: "-"
+
+        renderMetricsGrid(parsed.metrics)
+        renderRelatedNews(parsed.news)
+
+        val ramMb = (Debug.getPss() / 1024L).coerceAtLeast(1L)
+        lastDetailStatusText = "| $symbol ($currentRange) | GP / DES / CN | RAM ${ramMb}MB | K-TERMINAL v${BuildConfig.VERSION_NAME}"
+        applyDetailStatusBar()
     }
 
-    private fun renderMetricsGrid(metricsArr: JSONArray?) {
+    private fun renderMetricsGrid(metrics: List<DetailJsonParser.Metric>) {
         metricsGridContainer.removeAllViews()
         metricCells.clear()
-        if (metricsArr == null || metricsArr.length() == 0) return
+        if (metrics.isEmpty()) return
 
         val dp = resources.displayMetrics.density
         val dividerColor = ContextCompat.getColor(this, R.color.kt_divider)
@@ -416,18 +368,13 @@ class DetailActivity : AppCompatActivity() {
         val valueColor = ContextCompat.getColor(this, R.color.kt_text_primary)
 
         val items = mutableListOf<Triple<String, String, String>>()
-        for (i in 0 until metricsArr.length()) {
-            val m = metricsArr.optJSONObject(i) ?: continue
-            val code = m.optString("code", "").uppercase()
-            val label = m.optString("label_ko", code)
-            val rawVal = m.optString("value", "-")
-            val value = if (code == "MCAP") {
-                Formatters.formatMarketCapDisplay(rawVal, lastCurrency, krwMode, usdKrw)
+        for (m in metrics) {
+            val value = if (m.code == "MCAP") {
+                Formatters.formatMarketCapDisplay(m.value, lastCurrency, krwMode, usdKrw)
             } else {
-                rawVal
+                m.value
             }
-            val guide = m.optString("guide_ko", "")
-            items.add(Triple(label, value, guide))
+            items.add(Triple(m.labelKo, value, m.guideKo))
         }
 
         if (selectedMetricIndex >= items.size) selectedMetricIndex = 0
@@ -526,7 +473,7 @@ class DetailActivity : AppCompatActivity() {
     }
 
     @SuppressLint("WrongConstant")
-    private fun renderRelatedNews(newsArr: JSONArray?) {
+    private fun renderRelatedNews(parsedNews: List<NewsItemUi>) {
         newsContainer.removeAllViews()
         val dp = resources.displayMetrics.density
         val dividerColor = ContextCompat.getColor(this, R.color.kt_divider)
@@ -534,26 +481,7 @@ class DetailActivity : AppCompatActivity() {
         val bodyColor = ContextCompat.getColor(this, R.color.kt_text_body)
         val subColor = ContextCompat.getColor(this, R.color.kt_text_secondary)
 
-        val parsed = ArrayList<NewsItemUi>(newsArr?.length() ?: 0)
-        if (newsArr != null) {
-            for (i in 0 until newsArr.length()) {
-                val n = newsArr.optJSONObject(i) ?: continue
-                val title = n.optString("title", "").trim()
-                if (title.isEmpty()) continue
-                val pubTs = if (n.has("pub_ts") && !n.isNull("pub_ts")) n.optLong("pub_ts") else null
-                parsed.add(
-                    NewsItemUi(
-                        title = title,
-                        pubDate = n.optString("pub_date", "").trim(),
-                        summary = n.optString("summary", "").trim(),
-                        link = n.optString("link", "").trim(),
-                        source = n.optString("source", "").trim(),
-                        pubTs = pubTs?.takeIf { it > 0L }
-                    )
-                )
-            }
-        }
-        val items = NewsHeadline.dedup(parsed)
+        val items = NewsHeadline.dedup(parsedNews)
         if (items.isEmpty()) {
             val emptyTv = TextView(this).apply {
                 text = "관련 최신 뉴스가 없습니다"
@@ -616,14 +544,6 @@ class DetailActivity : AppCompatActivity() {
             ZOOM_STATUS_HINT
         } else {
             lastDetailStatusText.ifEmpty { tvDetailStatus.text }
-        }
-    }
-
-    private fun formatOptNum(root: JSONObject, key: String, currency: String): String {
-        return if (root.has(key) && !root.isNull(key)) {
-            Formatters.formatPrice(root.optDouble(key), currency)
-        } else {
-            "-"
         }
     }
 

@@ -13,14 +13,20 @@ class ChartSessionSyncTest {
         assertEquals("1W", ChartSessionSync.normalizeRange("1w"))
         assertEquals("1M", ChartSessionSync.normalizeRange(" 1M "))
         assertEquals("3M", ChartSessionSync.normalizeRange("3M"))
+        assertEquals("1Y", ChartSessionSync.normalizeRange("1y"))
+        assertEquals("5Y", ChartSessionSync.normalizeRange(" 5Y "))
+        assertEquals("MAX", ChartSessionSync.normalizeRange("max"))
         assertEquals("1D", ChartSessionSync.normalizeRange(null))
         assertEquals("1D", ChartSessionSync.normalizeRange(""))
-        assertEquals("1D", ChartSessionSync.normalizeRange("5Y"))
+        assertEquals("1D", ChartSessionSync.normalizeRange("2Y"))
     }
 
     @Test
     fun fullscreenOpensWithTheSameRangeAsTheGpPanel() {
         assertEquals("1W", ChartSessionSync.fullscreenRange("1W"))
+        assertEquals("1Y", ChartSessionSync.fullscreenRange("1Y"))
+        assertEquals("5Y", ChartSessionSync.fullscreenRange("5Y"))
+        assertEquals("MAX", ChartSessionSync.fullscreenRange("MAX"))
         assertEquals("1D", ChartSessionSync.fullscreenRange(null))
         assertEquals("extra_chart_range", ChartSessionSync.EXTRA_CHART_RANGE)
     }

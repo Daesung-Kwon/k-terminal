@@ -11,7 +11,7 @@ object ChartSessionSync {
     fun normalizeRange(raw: String?): String {
         val range = raw?.trim()?.uppercase(Locale.US).orEmpty()
         return when (range) {
-            "1D", "1W", "1M", "3M" -> range
+            "1D", "1W", "1M", "3M", "1Y", "5Y", "MAX" -> range
             else -> "1D"
         }
     }

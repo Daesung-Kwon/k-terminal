@@ -56,13 +56,23 @@ object ChartCrosshair {
         return fmt.format(Date(tsSec * 1000L))
     }
 
-    /** `1D`만 장중 시계를 쓰고, `1W`/`1M`/`3M`은 날짜만 표시한다. */
+    /** `1D`만 장중 시계를 쓰고, `1W`/`1M`/`3M`/`1Y`/`5Y`/`MAX`는 날짜만 표시한다. */
     fun hudUsesIntradayClock(range: String): Boolean {
         return range.trim().equals("1D", ignoreCase = true)
     }
 
-    /** HUD 시각은 KST 고정. `1D`는 `MM-dd HH:mm`, 그 외는 `yyyy-MM-dd`. */
+    fun hudUsesMonthLabel(range: String): Boolean {
+        return range.trim().equals("MAX", ignoreCase = true)
+    }
+
+    /** HUD 시각은 KST 고정. `1D`는 `MM-dd HH:mm`, `MAX`는 `yyyy-MM`, 그 외는 `yyyy-MM-dd`. */
     fun formatHudTimeForRange(tsSec: Long, range: String): String {
+        if (tsSec <= 0L) return ""
+        if (hudUsesMonthLabel(range)) {
+            val fmt = SimpleDateFormat("yyyy-MM", Locale.US)
+            fmt.timeZone = KST
+            return fmt.format(Date(tsSec * 1000L))
+        }
         return formatHudTime(
             tsSec,
             daily = !hudUsesIntradayClock(range),
