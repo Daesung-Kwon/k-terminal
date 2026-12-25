@@ -987,11 +987,11 @@
                         android:layout_height="1dp"
                         android:background="@color/kt_divider" />
 
-                    <!-- v1.3.0 시그널 스트립 (고정 높이 30dp, 로딩 전후 밀림 없음) -->
+                    <!-- v1.3.0 시그널 스트립 (고정 높이 32dp, 로딩 전후 밀림 없음) -->
                     <LinearLayout
                         android:id="@+id/gpSignalStrip"
                         android:layout_width="match_parent"
-                        android:layout_height="30dp"
+                        android:layout_height="32dp"
                         android:background="@color/kt_panel"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
@@ -1001,9 +1001,11 @@
                         <TextView
                             android:id="@+id/tvSigRsi"
                             android:layout_width="wrap_content"
-                            android:layout_height="20dp"
+                            android:layout_height="28dp"
                             android:layout_marginEnd="5dp"
                             android:background="@drawable/bg_surface_border"
+                            android:clickable="true"
+                            android:focusable="true"
                             android:fontFamily="monospace"
                             android:fontFeatureSettings="tnum"
                             android:gravity="center"
@@ -1017,9 +1019,11 @@
                         <TextView
                             android:id="@+id/tvSigMa"
                             android:layout_width="wrap_content"
-                            android:layout_height="20dp"
+                            android:layout_height="28dp"
                             android:layout_marginEnd="5dp"
                             android:background="@drawable/bg_surface_border"
+                            android:clickable="true"
+                            android:focusable="true"
                             android:fontFamily="monospace"
                             android:fontFeatureSettings="tnum"
                             android:gravity="center"
@@ -2385,7 +2389,7 @@
                 android:paddingTop="10dp"
                 android:paddingEnd="16dp"
                 android:paddingBottom="10dp"
-                android:text="패널: 1)시세표 · 2)차트 · 3)환율/일정 · 4)속보  |  ▲ 상승 / ▼ 하락  |  PRE·REG·POST 미국장\n[렌즈] 차트 분석 오버레이, 하단 바 탭 시 상세  |  속보 헤드라인 탭 시 기사 요약\n[내 포지션] 평단·수량·목표·손절을 기기에만 저장, 차트 수평선과 실시간 손익 표시  |  시그널: RSI14·이평선 배열·52주 위치 1줄 요약"
+                android:text="패널: 1)시세표 · 2)차트 · 3)환율/일정 · 4)속보  |  ▲ 상승 / ▼ 하락  |  PRE·REG·POST 미국장\n차트: 핀치 줌 · 드래그 이동 · 더블탭하면 1×로 초기화\n[렌즈] 트레이더 렌즈: 지지·저항·목표가 수평선과 하단 요약, 하단 바 탭 시 상세\n속보 헤드라인 탭 시 기사 요약\n[내 포지션] 평단·수량·목표·손절을 기기에만 저장, 차트 수평선과 실시간 손익 표시  |  시그널: RSI14·이평선 배열·52주 위치 1줄 요약"
                 android:textColor="@color/kt_text_secondary"
                 android:textSize="10.5sp" />
         </LinearLayout>

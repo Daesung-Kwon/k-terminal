@@ -25,7 +25,8 @@ data class NewsItemUi(
     val pubDate: String,
     val summary: String = "",
     val link: String = "",
-    val source: String = ""
+    val source: String = "",
+    val pubTs: Long? = null
 )
 
 data class SearchResultItem(
@@ -219,6 +220,8 @@ object Formatters {
     fun formatWireTime(raw: String): String {
         val s = raw.trim()
         if (s.isEmpty()) return "--:--"
+        val dated = Regex("""(\d{2}/\d{2}(?:\s+\d{2}:\d{2})?)""").find(s)
+        if (dated != null) return dated.groupValues[1]
         val timeRegex = Regex("""(\d{2}:\d{2})""")
         val m = timeRegex.find(s)
         if (m != null) return m.groupValues[1]

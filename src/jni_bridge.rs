@@ -14,7 +14,7 @@ use crate::market::us_market_session;
 use crate::models::{BoardKind, Candle, MetricItem, NewsItem, Quote, SourceKind, SparkPoint};
 use crate::presets::{metric_guide, KR_BOARD, MACRO_CRYPTO_BOARD, US_BOARD};
 use crate::providers::fundamentals::Fundamentals;
-use crate::providers::yahoo::YahooExtraMeta;
+use crate::providers::yahoo::{resolve_session_open, YahooExtraMeta};
 use crate::providers::{FreePublicProvider, MarketDataProvider};
 use crate::search::{dictionary, search_symbols};
 use crate::signals::{compute_signals, Signals};
@@ -442,7 +442,7 @@ pub fn fetch_detail_json_str(symbol: &str, range: &str) -> String {
                     extra.volume = q.volume;
                 }
                 if let Some(last) = candles.last() {
-                    extra.open = Some(last.open);
+                    extra.open = resolve_session_open(rng, &candles, Some(last.open));
                     extra.day_high = Some(candles.iter().map(|c| c.high).fold(f64::MIN, f64::max));
                     extra.day_low = Some(candles.iter().map(|c| c.low).fold(f64::MAX, f64::min));
                 }

@@ -279,6 +279,8 @@ class MainActivity : AppCompatActivity() {
     private var selectedSymbol = "TSLA"
     private var selectedNameKo = "테슬라"
     private var gpRange = "1D"
+    private var gpChartZoomed = false
+    private var lastStatusStateText = ""
     private var detailRequestSeq = 0L
 
     private var usQuotes: List<QuoteItem> = emptyList()
@@ -342,6 +344,10 @@ class MainActivity : AppCompatActivity() {
         btnOpenFullscreen = findViewById(R.id.btnOpenFullscreen)
         gpCandleChart = findViewById(R.id.gpCandleChart)
         gpCandleChart.setChartRange(gpRange)
+        gpCandleChart.onZoomChanged = { zoomed ->
+            gpChartZoomed = zoomed
+            applyMainStatusBar()
+        }
         btnGpLens = findViewById(R.id.btnGpLens)
         btnGpVp = findViewById(R.id.btnGpVp)
         btnGpPosition = findViewById(R.id.btnGpPosition)
@@ -350,14 +356,20 @@ class MainActivity : AppCompatActivity() {
         tvSigMa = findViewById(R.id.tvSigMa)
         tvSig52w = findViewById(R.id.tvSig52w)
         // v1.3.0 r3: '(3M 조회)' 칩 탭 시 3M 기간으로 자동 전환 (추가 네트워크는 3M 조회 1회뿐)
-        val sigTo3M = View.OnClickListener {
-            if (gpRange != "3M" && (sigRsiNeeds3M || sigMaNeeds3M)) {
+        val sigTo3M = View.OnClickListener { v ->
+            val chip = v as? TextView
+            val asks3M = chip?.text?.contains("3M 조회") == true
+            if (gpRange != "3M" && (sigRsiNeeds3M || sigMaNeeds3M || asks3M)) {
                 gpRange = "3M"
                 gpCandleChart.setChartRange(gpRange)
                 updateGpRangeHighlight()
                 loadSelectedGpDetail()
             }
         }
+        tvSigRsi.isClickable = true
+        tvSigMa.isClickable = true
+        tvSigRsi.isFocusable = true
+        tvSigMa.isFocusable = true
         tvSigRsi.setOnClickListener(sigTo3M)
         tvSigMa.setOnClickListener(sigTo3M)
         btnGpPosition.setOnClickListener {
@@ -1014,7 +1026,8 @@ class MainActivity : AppCompatActivity() {
     private fun applyBoardsData(data: ParsedBoardData) {
         if (data.parseError) {
             tvStatusBadge.text = "BLP-ERROR"
-            tvStatusState.text = "| 파싱 오류"
+            lastStatusStateText = "| 파싱 오류"
+            applyMainStatusBar()
             return
         }
         usSessionCode = data.usSessionCode
@@ -1083,13 +1096,14 @@ class MainActivity : AppCompatActivity() {
         val total = usQuotes.size + krQuotes.size + macroQuotes.size
         val ramMb = if (data.ramMb > 0L) data.ramMb else 1L
         tvStatusBadge.text = if (data.ok) "BLP-READY" else "BLP-OFFLINE"
-        tvStatusState.text = when {
+        lastStatusStateText = when {
             !data.ok -> "| 0/29 OFFLINE | RAM " + ramMb + "MB | " + (data.err ?: "연결 실패")
             data.err != null -> "| " + total + "/29 LIVE | RAM " + ramMb + "MB | " + data.err
             else -> "| US " + usSessionCode + "(" + usSessionKo + ")" +
                 (if (usdKrwRate > 0.0) " | KRW " + Formatters.formatPrice(usdKrwRate, "KRW") else "") +
                 " | " + total + "/29 LIVE | RAM " + ramMb + "MB"
         }
+        applyMainStatusBar()
         if (quadModeOn) {
             refreshQuadGrid(forceFetch = (System.currentTimeMillis() - lastQuadFetchMs) >= 60_000L)
         }
@@ -2733,5 +2747,17 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun applyMainStatusBar() {
+        tvStatusState.text = if (gpChartZoomed) {
+            ZOOM_STATUS_HINT
+        } else {
+            lastStatusStateText.ifEmpty { tvStatusState.text }
+        }
+    }
+
+    companion object {
+        private const val ZOOM_STATUS_HINT = "드래그: 이동 · 길게: 수치 · 더블탭: 1×"
     }
 }

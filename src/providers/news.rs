@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use crate::market::days_from_civil;
+use crate::market::{civil_from_days, days_from_civil};
 use crate::models::NewsItem;
 
 const CACHE_TTL: Duration = Duration::from_secs(300); // 5분 메모리 캐시
@@ -130,13 +130,38 @@ pub fn parse_pub_date_ts(raw: &str) -> Option<i64> {
     Some(days * 86_400 + hh * 3600 + mm * 60 + ss - tz_offset_sec)
 }
 
-/// RFC-2822 pubDate (예: "Fri, 18 Dec 2026 11:10:00 GMT") -> KST "HH:mm"
+fn now_unix_ts() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// 당일(KST)은 `HH:MM`, 전일 이전은 `MM/DD HH:MM`.
+pub fn format_news_list_time(ts: i64, now_ts: i64) -> String {
+    let kst = ts + 9 * 3600;
+    let now_kst = now_ts + 9 * 3600;
+    let days = kst.div_euclid(86_400);
+    let now_days = now_kst.div_euclid(86_400);
+    let tod = kst.rem_euclid(86_400);
+    let hh = tod / 3600;
+    let mm = (tod % 3600) / 60;
+    if days == now_days {
+        format!("{:02}:{:02}", hh, mm)
+    } else {
+        let (_y, month, day) = civil_from_days(days);
+        format!("{:02}/{:02} {:02}:{:02}", month, day, hh, mm)
+    }
+}
+
+/// RFC-2822 pubDate (예: "Fri, 18 Dec 2026 11:10:00 GMT") -> KST 목록 시각
 pub fn format_pub_date_kst(raw: &str) -> String {
+    format_pub_date_kst_at(raw, now_unix_ts())
+}
+
+pub fn format_pub_date_kst_at(raw: &str, now_ts: i64) -> String {
     if let Some(ts) = parse_pub_date_ts(raw) {
-        let kst_sec = (ts + 9 * 3600).rem_euclid(86_400);
-        let hh = kst_sec / 3600;
-        let mm = (kst_sec % 3600) / 60;
-        return format!("{:02}:{:02}", hh, mm);
+        return format_news_list_time(ts, now_ts);
     }
     let s = strip_cdata(raw);
     for tok in s.split_whitespace() {
@@ -550,7 +575,38 @@ pub async fn fetch_symbol_news(client: &reqwest::Client, name_ko: &str) -> Vec<N
         encoded
     );
     let key = format!("sym:{}", name_ko.trim());
-    fetch_rss_cached(client, &key, &url, 6).await
+    dedup_news_items(fetch_rss_cached(client, &key, &url, 6).await)
+}
+
+/// 제목(공백·말줄임·매체명) 정규화 후 동일 기사는 앞선 1건만 남긴다.
+pub fn dedup_news_items(items: Vec<NewsItem>) -> Vec<NewsItem> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        let key = normalize_news_title(&item.title, &item.source);
+        if key.is_empty() || !seen.insert(key) {
+            continue;
+        }
+        out.push(item);
+    }
+    out
+}
+
+pub fn normalize_news_title(title: &str, source: &str) -> String {
+    let cleaned = title
+        .replace('…', " ")
+        .replace("...", " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    let src = source.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    if !src.is_empty() {
+        if let Some(stripped) = cleaned.strip_suffix(&format!(" - {}", src)) {
+            return stripped.trim().to_string();
+        }
+    }
+    cleaned
 }
 
 #[cfg(test)]
@@ -580,9 +636,15 @@ mod tests {
         assert_eq!(items.len(), 3);
         assert_eq!(items[0].title, "코스피 코스닥 동반 상승 & 외국인 순매수 - 한국경제");
         assert!(!items[0].title.contains('·'));
-        assert_eq!(items[0].pub_date, "20:15");
+        assert_eq!(
+            items[0].pub_date,
+            format_news_list_time(items[0].pub_ts.unwrap(), now_unix_ts())
+        );
         assert_eq!(items[1].title, "오래된 뉴스");
-        assert_eq!(items[1].pub_date, "18:05");
+        assert_eq!(
+            items[1].pub_date,
+            format_news_list_time(items[1].pub_ts.unwrap(), now_unix_ts())
+        );
         assert_eq!(items[2].title, "시각 미상 뉴스");
         assert!(items[2].pub_ts.is_none());
     }
@@ -591,7 +653,10 @@ mod tests {
     fn test_parse_rss_respects_max() {
         let items = parse_rss_items(SAMPLE_RSS, 1);
         assert_eq!(items.len(), 1);
-        assert_eq!(items[0].pub_date, "20:15");
+        assert_eq!(
+            items[0].pub_date,
+            format_news_list_time(items[0].pub_ts.unwrap(), now_unix_ts())
+        );
     }
 
     const SUMMARY_RSS: &str = r###"<?xml version="1.0" encoding="UTF-8"?>
@@ -675,7 +740,14 @@ mod tests {
         let a = parse_pub_date_ts("Mon, 21 Dec 2026 10:48:59 +09:00").unwrap();
         let b = parse_pub_date_ts("Mon, 21 Dec 2026 10:48:59 +0900").unwrap();
         assert_eq!(a, b);
-        assert_eq!(format_pub_date_kst("Mon, 21 Dec 2026 10:48:59 +09:00"), "10:48");
+        assert_eq!(
+            format_pub_date_kst_at("Mon, 21 Dec 2026 10:48:59 +09:00", a),
+            "10:48"
+        );
+        assert_eq!(
+            format_pub_date_kst_at("Mon, 21 Dec 2026 10:48:59 +09:00", a + 86_400),
+            "12/21 10:48"
+        );
         // 파이낸셜뉴스 "Mon,21 ..."
         let c = parse_pub_date_ts("Mon,21 Dec 2026 08:17:34 +0900").unwrap();
         let d = parse_pub_date_ts("Mon, 21 Dec 2026 08:17:34 +0900").unwrap();
@@ -707,7 +779,10 @@ mod tests {
         assert_eq!(items[0].link, "https://www.mk.co.kr/news/stock/12239120");
         assert!(items[0].summary.starts_with("LG CNS가 한국 기업 중 처음으로"));
         assert!(items[0].summary.chars().count() >= 50);
-        assert_eq!(items[0].pub_date, "11:40");
+        assert_eq!(
+            items[0].pub_date,
+            format_news_list_time(items[0].pub_ts.unwrap(), now_unix_ts())
+        );
         assert_eq!(items[1].summary, "12월 반도체 수출이 역대 최대치를 기록했다고 업계가 전했다.");
         assert!(!items[1].summary.contains('<'));
     }
@@ -755,5 +830,27 @@ mod tests {
         assert_eq!(fallback.len(), 5);
         assert!(fallback.iter().all(|i| i.link.contains("google")));
         assert_eq!(fallback[0].title, "구글 0");
+    }
+
+    #[test]
+    fn test_dedup_news_items_normalizes_title_ellipsis_and_source() {
+        let items = vec![
+            ni("테슬라 실적 발표 - 한국경제", 300, "한국경제", "https://a"),
+            ni("테슬라  실적 발표...", 290, "매일경제", "https://b"),
+            ni("테슬라 신공장", 280, "연합뉴스", "https://c"),
+        ];
+        let out = dedup_news_items(items);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].title, "테슬라 실적 발표 - 한국경제");
+        assert_eq!(out[1].title, "테슬라 신공장");
+    }
+
+    #[test]
+    fn test_format_news_list_time_today_and_previous_day() {
+        let today = parse_pub_date_ts("Fri, 25 Dec 2026 04:50:00 GMT").unwrap(); // 13:50 KST
+        let yesterday = parse_pub_date_ts("Thu, 24 Dec 2026 05:44:00 GMT").unwrap(); // 14:44 KST
+        let now = parse_pub_date_ts("Fri, 25 Dec 2026 07:00:00 GMT").unwrap();
+        assert_eq!(format_news_list_time(today, now), "13:50");
+        assert_eq!(format_news_list_time(yesterday, now), "12/24 14:44");
     }
 }

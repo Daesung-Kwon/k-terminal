@@ -27,6 +27,13 @@ object ChartPrevClose {
         return "PREV " + ChartCrosshair.formatHudPrice(price, currency)
     }
 
+    /** PREV·POC 필이 맞붙지 않도록 최소 세로 간격. 기본은 필 높이 + 4. */
+    fun minPillGap(prevH: Float, pocH: Float, extra: Float): Float {
+        val h = if (prevH >= pocH) prevH else pocH
+        val pad = if (extra > 0f) extra else 0f
+        return h + pad
+    }
+
     /**
      * PREV 필이 POC 필과 겹치면 PREV를 위 또는 아래로 옮긴다.
      * [maxTop]은 필 상단이 갈 수 있는 최대 Y이다.

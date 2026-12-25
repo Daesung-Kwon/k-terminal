@@ -82,6 +82,32 @@ class ChartPrevCloseTest {
     }
 
     @Test
+    fun separatesPrevAndPocByAtLeastPillHeightPlusFour() {
+        val prevH = 12f
+        val pocH = 12f
+        val gap = ChartPrevClose.minPillGap(prevH, pocH, 4f)
+        assertTrue(gap >= prevH + 4f)
+        assertTrue(gap >= 16f)
+
+        val shifted = ChartPrevClose.resolvePrevPillTop(
+            prevNaturalTop = 50f,
+            prevH = prevH,
+            pocTop = 52f,
+            pocH = pocH,
+            minTop = 21f,
+            maxTop = 200f,
+            gap = gap,
+            pocVisible = true
+        )
+        val prevBot = shifted + prevH
+        val pocBot = 52f + pocH
+        val separated = prevBot + gap <= 52f + 1e-3f || shifted >= pocBot + gap - 1e-3f
+        assertTrue("shifted=$shifted gap=$gap", separated)
+        assertTrue(shifted >= 21f)
+        assertTrue(shifted <= 200f)
+    }
+
+    @Test
     fun keepsPrevPillWhenPocIsHidden() {
         val prevTop = ChartPrevClose.resolvePrevPillTop(
             prevNaturalTop = 50f,
