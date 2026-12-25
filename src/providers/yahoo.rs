@@ -397,19 +397,47 @@ pub fn parse_yahoo_extra_meta(json: &str) -> YahooExtraMeta {
         out.fifty_two_week_high = meta.get("fiftyTwoWeekHigh").and_then(|x| x.as_f64());
         out.fifty_two_week_low = meta.get("fiftyTwoWeekLow").and_then(|x| x.as_f64());
         out.volume = meta.get("regularMarketVolume").and_then(|x| x.as_u64()).filter(|&v| v > 0);
+        out.open = meta
+            .get("regularMarketOpen")
+            .and_then(|x| x.as_f64())
+            .filter(|v| v.is_finite() && *v > 0.0);
     }
-    if let Some(arr) = res0
-        .pointer("/indicators/quote/0/open")
-        .and_then(|x| x.as_array())
-    {
-        for item in arr.iter().rev() {
-            if let Some(val) = item.as_f64() {
-                out.open = Some(val);
-                break;
+    if out.open.is_none() {
+        if let Some(arr) = res0
+            .pointer("/indicators/quote/0/open")
+            .and_then(|x| x.as_array())
+        {
+            // 일봉 구간의 마지막 봉 시가 = 당일 시가. 1D 장중 봉은 resolve_session_open이 첫 봉으로 고친다.
+            for item in arr.iter().rev() {
+                if let Some(val) = item.as_f64() {
+                    if val.is_finite() && val > 0.0 {
+                        out.open = Some(val);
+                        break;
+                    }
+                }
             }
         }
     }
     out
+}
+
+/// 헤더 시가: `1D`는 첫 봉(세션 시가), 그 외는 페이로드 또는 마지막 봉 시가.
+pub fn resolve_session_open(range: &str, candles: &[Candle], fallback: Option<f64>) -> Option<f64> {
+    let first = candles
+        .iter()
+        .find(|c| c.open.is_finite() && c.open > 0.0)
+        .map(|c| c.open);
+    let last = candles
+        .iter()
+        .rev()
+        .find(|c| c.open.is_finite() && c.open > 0.0)
+        .map(|c| c.open);
+    let fb = fallback.filter(|v| v.is_finite() && *v > 0.0);
+    if range.eq_ignore_ascii_case("1D") {
+        first.or(fb).or(last)
+    } else {
+        fb.or(last).or(first)
+    }
 }
 
 pub async fn fetch_yahoo_chart_range(
@@ -448,6 +476,7 @@ pub async fn fetch_yahoo_chart_range(
     if extra.volume.is_none() {
         extra.volume = chart.quote.volume;
     }
+    extra.open = resolve_session_open(range, &chart.candles, extra.open);
     Ok((chart, extra))
 }
 
@@ -603,5 +632,37 @@ mod prev_close_unification_tests {
 
         let extra = parse_yahoo_extra_meta(detail_1m_json);
         assert_eq!(extra.volume, None);
+    }
+
+    #[test]
+    fn resolve_session_open_uses_first_intraday_bar_on_one_day() {
+        let candles = vec![
+            Candle { ts: 1, open: 388.10, high: 390.0, low: 387.0, close: 389.0, volume: 1 },
+            Candle { ts: 2, open: 393.40, high: 394.0, low: 393.0, close: 393.52, volume: 1 },
+        ];
+        assert_eq!(resolve_session_open("1D", &candles, Some(393.52)), Some(388.10));
+        assert_eq!(resolve_session_open("1d", &candles, Some(393.40)), Some(388.10));
+    }
+
+    #[test]
+    fn resolve_session_open_keeps_daily_payload_on_three_month() {
+        let candles = vec![
+            Candle { ts: 1, open: 250.00, high: 255.0, low: 248.0, close: 252.0, volume: 1 },
+            Candle { ts: 2, open: 388.10, high: 394.0, low: 387.0, close: 393.52, volume: 1 },
+        ];
+        assert_eq!(resolve_session_open("3M", &candles, Some(388.10)), Some(388.10));
+        assert_eq!(resolve_session_open("3M", &candles, None), Some(388.10));
+    }
+
+    #[test]
+    fn parse_yahoo_extra_meta_prefers_regular_market_open() {
+        let json = r#"{
+          "chart": { "result": [{
+            "meta": { "regularMarketOpen": 388.10, "regularMarketPrice": 393.52 },
+            "indicators": { "quote": [{ "open": [388.10, 393.40] }] }
+          }] }
+        }"#;
+        let extra = parse_yahoo_extra_meta(json);
+        assert_eq!(extra.open, Some(388.10));
     }
 }

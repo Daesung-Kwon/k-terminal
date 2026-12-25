@@ -301,11 +301,14 @@ class CandleChartView @JvmOverloads constructor(
     }
     private val zoomPillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFF5A623.toInt()
-        textSize = 9.5f * sp
+        textSize = 10f * sp
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
     }
-    private val zoomPillPadH = 4f * density
-    private val zoomPillH = 14f * density
+    private val zoomPillPadH = 5f * density
+    private val zoomPillH = 16f * density
+    private val zoomHitMinPx = ChartZoomHit.minHitPx(density)
+    var onZoomChanged: ((isZoomed: Boolean) -> Unit)? = null
+    private var lastZoomNotified = false
     private val scaleDetector = ScaleGestureDetector(
         context,
         object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -329,6 +332,7 @@ class CandleChartView @JvmOverloads constructor(
                 pinchLastFocusFrac = frac
                 if (panFrac != 0f && viewport.panBy(panFrac)) changed = true
                 if (changed) applyViewportChange()
+                notifyZoomChanged()
                 return true
             }
 
@@ -679,6 +683,7 @@ class CandleChartView @JvmOverloads constructor(
         viewport.reset()
         zoomPillLabelW = 0f
         zoomPillRect.setEmpty()
+        notifyZoomChanged()
         recomputeBoundsAndOverlays()
         dropStaticCache()
         invalidate()
@@ -693,6 +698,7 @@ class CandleChartView @JvmOverloads constructor(
         viewport.reset()
         zoomPillLabelW = 0f
         zoomPillRect.setEmpty()
+        notifyZoomChanged()
         if (closes.size >= 2) recomputeVisiblePriceBounds()
         dropStaticCache()
         invalidate()
@@ -1338,6 +1344,7 @@ class CandleChartView @JvmOverloads constructor(
         viewport.reset()
         zoomPillLabelW = 0f
         zoomPillRect.setEmpty()
+        notifyZoomChanged()
         dropStaticCache()
         invalidate()
     }
@@ -1469,7 +1476,7 @@ class CandleChartView @JvmOverloads constructor(
             pocH = pocPillH,
             minTop = minTop,
             maxTop = maxTop,
-            gap = 2f * density,
+            gap = ChartPrevClose.minPillGap(boxH, pocPillH, 4f * density).coerceAtLeast(18f * density),
             pocVisible = pocPillVisible
         )
         val left = padLeft + 4f * density
@@ -1934,8 +1941,16 @@ class CandleChartView @JvmOverloads constructor(
     private fun applyViewportChange() {
         recomputeVisiblePriceBounds()
         refreshZoomPillMetrics()
+        notifyZoomChanged()
         dropStaticCache()
         invalidate()
+    }
+
+    private fun notifyZoomChanged() {
+        val zoomed = viewport.isZoomed
+        if (zoomed == lastZoomNotified) return
+        lastZoomNotified = zoomed
+        onZoomChanged?.invoke(zoomed)
     }
 
     private fun resetViewport() {
@@ -1948,6 +1963,7 @@ class CandleChartView @JvmOverloads constructor(
             recomputeVisiblePriceBounds()
         }
         dropStaticCache()
+        notifyZoomChanged()
         invalidate()
     }
 
@@ -1986,11 +2002,15 @@ class CandleChartView @JvmOverloads constructor(
 
     private fun hitZoomPill(x: Float, y: Float): Boolean {
         if (!viewport.isZoomed || zoomPillRect.isEmpty) return false
-        val slop = 6f * density
-        return x >= zoomPillRect.left - slop &&
-            x <= zoomPillRect.right + slop &&
-            y >= zoomPillRect.top - slop &&
-            y <= zoomPillRect.bottom + slop
+        return ChartZoomHit.hits(
+            x,
+            y,
+            zoomPillRect.left,
+            zoomPillRect.top,
+            zoomPillRect.right,
+            zoomPillRect.bottom,
+            zoomHitMinPx
+        )
     }
 
     private fun drawZoomResetPill(canvas: Canvas, padLeft: Float, plotW: Float, padTop: Float) {
@@ -2013,7 +2033,7 @@ class CandleChartView @JvmOverloads constructor(
         canvas.drawText(
             label,
             left + zoomPillPadH,
-            top + zoomPillH - 3.5f * density,
+            top + zoomPillH - 4f * density,
             zoomPillTextPaint
         )
     }
