@@ -94,4 +94,20 @@ class ChartCrosshairTest {
         assertTrue(ChartCrosshair.isDailySeries(longArrayOf(1_000L, 1_000L + 86_400L, 1_000L + 172_800L)))
         assertFalse(ChartCrosshair.isDailySeries(longArrayOf(1_000L, 1_000L + 3_600L, 1_000L + 7_200L)))
     }
+
+    @Test
+    fun oneDayHudUsesKstIntradayClockWhileLongerRangesKeepDate() {
+        // 2026-12-24 06:30:00 UTC = 2026-12-24 15:30:00 KST
+        val ts = 1_798_093_800L
+        assertEquals("12-24 15:30", ChartCrosshair.formatHudTimeForRange(ts, "1D"))
+        assertEquals("2026-12-24", ChartCrosshair.formatHudTimeForRange(ts, "1W"))
+        assertEquals("2026-12-24", ChartCrosshair.formatHudTimeForRange(ts, "1M"))
+        assertEquals("2026-12-24", ChartCrosshair.formatHudTimeForRange(ts, "3M"))
+        assertEquals("12-24 15:30", ChartCrosshair.formatHudTimeForRange(ts, "1d"))
+        assertEquals("", ChartCrosshair.formatHudTimeForRange(0L, "1D"))
+        assertTrue(ChartCrosshair.hudUsesIntradayClock("1D"))
+        assertFalse(ChartCrosshair.hudUsesIntradayClock("1W"))
+        assertFalse(ChartCrosshair.hudUsesIntradayClock("1M"))
+        assertFalse(ChartCrosshair.hudUsesIntradayClock("3M"))
+    }
 }

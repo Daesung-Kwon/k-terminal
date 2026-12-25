@@ -56,6 +56,22 @@ object ChartCrosshair {
         return fmt.format(Date(tsSec * 1000L))
     }
 
+    /** `1D`만 장중 시계를 쓰고, `1W`/`1M`/`3M`은 날짜만 표시한다. */
+    fun hudUsesIntradayClock(range: String): Boolean {
+        return range.trim().equals("1D", ignoreCase = true)
+    }
+
+    /** HUD 시각은 KST 고정. `1D`는 `MM-dd HH:mm`, 그 외는 `yyyy-MM-dd`. */
+    fun formatHudTimeForRange(tsSec: Long, range: String): String {
+        return formatHudTime(
+            tsSec,
+            daily = !hudUsesIntradayClock(range),
+            timeZone = KST
+        )
+    }
+
+    private val KST: TimeZone = TimeZone.getTimeZone("Asia/Seoul")
+
     fun formatHudPrice(price: Double, currency: String): String {
         if (!price.isFinite()) return "-"
         return if (currency.equals("KRW", ignoreCase = true) || price >= 10000.0) {
