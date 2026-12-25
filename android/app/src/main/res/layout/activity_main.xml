@@ -868,65 +868,6 @@
                             android:textSize="11.5sp"
                             android:textStyle="bold" />
 
-                        <TextView
-                            android:id="@+id/btnGp1D"
-                            android:layout_width="32dp"
-                            android:layout_height="24dp"
-                            android:layout_marginEnd="3dp"
-                            android:background="@drawable/bg_fn_key_on"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:fontFamily="monospace"
-                            android:gravity="center"
-                            android:text="1D"
-                            android:textColor="@color/kt_amber"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnGp1W"
-                            android:layout_width="32dp"
-                            android:layout_height="24dp"
-                            android:layout_marginEnd="3dp"
-                            android:background="@drawable/bg_fn_key_off"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:fontFamily="monospace"
-                            android:gravity="center"
-                            android:text="1W"
-                            android:textColor="@color/kt_text_body"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnGp1M"
-                            android:layout_width="32dp"
-                            android:layout_height="24dp"
-                            android:layout_marginEnd="3dp"
-                            android:background="@drawable/bg_fn_key_off"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:fontFamily="monospace"
-                            android:gravity="center"
-                            android:text="1M"
-                            android:textColor="@color/kt_text_body"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnGp3M"
-                            android:layout_width="32dp"
-                            android:layout_height="24dp"
-                            android:background="@drawable/bg_fn_key_off"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:fontFamily="monospace"
-                            android:gravity="center"
-                            android:text="3M"
-                            android:textColor="@color/kt_text_body"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
-
                         <!-- v1.4.0 벤치마크 겹쳐보기 1탭 토글 (기본 OFF) -->
                         <TextView
                             android:id="@+id/btnGpBench"
@@ -970,13 +911,135 @@
                             android:layout_marginStart="4dp"
                             android:background="@drawable/bg_fn_key_off"
                             android:clickable="true"
-                            android:contentDescription="매물대"
+                            android:contentDescription="매물대(Volume Profile) 토글"
                             android:focusable="true"
                             android:fontFamily="monospace"
                             android:gravity="center"
                             android:paddingStart="6dp"
                             android:paddingEnd="6dp"
                             android:text="VP"
+                            android:textColor="@color/kt_text_body"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/gpRangeStrip"
+                        android:layout_width="match_parent"
+                        android:layout_height="26dp"
+                        android:background="@color/kt_panel"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="6dp">
+
+                        <TextView
+                            android:id="@+id/btnGp1D"
+                            android:layout_width="0dp"
+                            android:layout_height="22dp"
+                            android:layout_marginEnd="3dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_fn_key_on"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:text="1D"
+                            android:textColor="@color/kt_amber"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnGp1W"
+                            android:layout_width="0dp"
+                            android:layout_height="22dp"
+                            android:layout_marginEnd="3dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_fn_key_off"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:text="1W"
+                            android:textColor="@color/kt_text_body"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnGp1M"
+                            android:layout_width="0dp"
+                            android:layout_height="22dp"
+                            android:layout_marginEnd="3dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_fn_key_off"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:text="1M"
+                            android:textColor="@color/kt_text_body"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnGp3M"
+                            android:layout_width="0dp"
+                            android:layout_height="22dp"
+                            android:layout_marginEnd="3dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_fn_key_off"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:text="3M"
+                            android:textColor="@color/kt_text_body"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnGp1Y"
+                            android:layout_width="0dp"
+                            android:layout_height="22dp"
+                            android:layout_marginEnd="3dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_fn_key_off"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:text="1Y"
+                            android:textColor="@color/kt_text_body"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnGp5Y"
+                            android:layout_width="0dp"
+                            android:layout_height="22dp"
+                            android:layout_marginEnd="3dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_fn_key_off"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:text="5Y"
+                            android:textColor="@color/kt_text_body"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnGpMax"
+                            android:layout_width="0dp"
+                            android:layout_height="22dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_fn_key_off"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:text="MAX"
                             android:textColor="@color/kt_text_body"
                             android:textSize="10.5sp"
                             android:textStyle="bold" />

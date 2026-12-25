@@ -1,7 +1,7 @@
 //! v1.3.0 시그널 스트립 계산 (RSI14 · 이평선 배열 · 52주 위치).
 //! 이미 조회된 캔들 + 52주 고저가만 사용하며 추가 네트워크 호출은 없다.
-//! 일봉(1M/3M 범위)이 조회되면 종목별로 일봉 종가·고저를 메모리에 캐시해
-//! 1D/1W(분·시간봉) 화면에서도 같은 일봉 기준으로 시그널을 계산한다.
+//! 일봉(1M/3M/1Y 범위)이 조회되면 종목별로 일봉 종가·고저를 메모리에 캐시해
+//! 1D/1W(분·시간봉)와 5Y(주봉)·MAX(월봉) 화면에서도 같은 일봉 기준으로 시그널을 계산한다.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -142,7 +142,7 @@ pub fn pos_52w(current: f64, low52w: f64, high52w: f64) -> Option<f64> {
 }
 
 pub fn is_daily_range(range: &str) -> bool {
-    matches!(range.to_ascii_uppercase().as_str(), "1M" | "3M")
+    matches!(range.to_ascii_uppercase().as_str(), "1M" | "3M" | "1Y")
 }
 
 fn valid_closes(candles: &[Candle]) -> Vec<f64> {
@@ -154,8 +154,9 @@ fn valid_closes(candles: &[Candle]) -> Vec<f64> {
 }
 
 /// 상세 응답용 시그널 계산.
-/// - 일봉 범위(1M/3M): 이번 응답 캔들로 계산하고 캐시 갱신.
-/// - 그 외 범위: 캐시된 일봉이 있으면 그것으로 계산(마지막 종가는 현재가로 갱신), 없으면 RSI·이평은 None.
+/// - 일봉 범위(1M/3M/1Y): 이번 응답 캔들로 계산하고 캐시 갱신.
+/// - 그 외 범위(1D/1W/5Y/MAX): 캐시된 일봉이 있으면 그것으로 계산(마지막 종가는 현재가로 갱신), 없으면 RSI·이평은 None.
+///   주봉·월봉 종가를 일봉 RSI/이평으로 쓰지 않는다.
 /// - 52주 고저가: 제공값(Yahoo meta) 우선, 없으면 캐시/일봉 캔들의 고저 범위.
 pub fn compute_signals(
     symbol: &str,
@@ -346,5 +347,50 @@ mod tests {
         assert_eq!(s3.rsi14, None);
         assert_eq!(s3.ma_trend, None);
         assert_eq!(s3.pos_52w_pct, Some(50.0));
+    }
+
+    #[test]
+    fn daily_range_includes_one_year_but_not_weekly_or_monthly() {
+        assert!(is_daily_range("1M"));
+        assert!(is_daily_range("3M"));
+        assert!(is_daily_range("1Y"));
+        assert!(is_daily_range("1y"));
+        assert!(!is_daily_range("1D"));
+        assert!(!is_daily_range("1W"));
+        assert!(!is_daily_range("5Y"));
+        assert!(!is_daily_range("MAX"));
+        assert!(!is_daily_range("max"));
+    }
+
+    #[test]
+    fn one_year_daily_signals_cache_and_survive_five_year_weekly() {
+        let daily: Vec<Candle> = (0..80).map(|i| candle(100.0 + i as f64)).collect();
+        let s = compute_signals("TEST1YCACHE", "1Y", &daily, Some(179.0), Some(90.0), Some(190.0));
+        assert_eq!(s.ma_trend, Some("bull"));
+        assert_eq!(s.rsi_state, Some("overbought"));
+
+        // 주봉 종가를 일봉 RSI/이평으로 오인하면 안 된다. 캐시된 일봉을 써야 한다.
+        let weekly: Vec<Candle> = vec![candle(1.0), candle(2.0), candle(3.0)];
+        let s5 = compute_signals("TEST1YCACHE", "5Y", &weekly, Some(180.0), Some(90.0), Some(190.0));
+        assert_eq!(s5.ma_trend, Some("bull"));
+        assert!(s5.rsi14.is_some());
+        assert_eq!(s5.rsi_state, Some("overbought"));
+    }
+
+    #[test]
+    fn weekly_and_monthly_without_daily_cache_do_not_crash_or_fake_daily_signals() {
+        let weekly: Vec<Candle> = (0..80).map(|i| candle(50.0 + i as f64)).collect();
+        let s5 = compute_signals("NOSUCH5Y", "5Y", &weekly, Some(129.0), Some(40.0), Some(140.0));
+        assert_eq!(s5.rsi14, None);
+        assert_eq!(s5.ma_trend, None);
+        assert_eq!(s5.ma_label, "");
+        assert_eq!(s5.pos_52w_pct, Some(89.0));
+
+        let monthly: Vec<Candle> = (0..40).map(|i| candle(80.0 + i as f64)).collect();
+        let smax = compute_signals("NOSUCHMAX", "MAX", &monthly, Some(119.0), Some(70.0), Some(130.0));
+        assert_eq!(smax.rsi14, None);
+        assert_eq!(smax.ma_trend, None);
+        assert_eq!(smax.ma_label, "");
+        assert!(smax.pos_52w_pct.is_some());
     }
 }

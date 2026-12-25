@@ -109,18 +109,26 @@ pub fn parse_upbit_candles(json: &str) -> Result<Vec<Candle>, KtermError> {
     Ok(candles)
 }
 
+/// 업비트 캔들 URL. 1회 호출 상한 200봉을 넘기지 않는다.
+pub fn upbit_candles_url(market: &str, range: &str) -> String {
+    match range.to_ascii_uppercase().as_str() {
+        "1D" => format!("https://api.upbit.com/v1/candles/minutes/60?market={market}&count=24"),
+        "1W" => format!("https://api.upbit.com/v1/candles/minutes/240?market={market}&count=30"),
+        "1M" => format!("https://api.upbit.com/v1/candles/days?market={market}&count=30"),
+        "3M" => format!("https://api.upbit.com/v1/candles/days?market={market}&count=90"),
+        "1Y" => format!("https://api.upbit.com/v1/candles/days?market={market}&count=200"),
+        "5Y" => format!("https://api.upbit.com/v1/candles/weeks?market={market}&count=200"),
+        "MAX" => format!("https://api.upbit.com/v1/candles/months?market={market}&count=200"),
+        _ => format!("https://api.upbit.com/v1/candles/minutes/60?market={market}&count=16"),
+    }
+}
+
 pub async fn fetch_upbit_candles(
     client: &reqwest::Client,
     market: &str,
     range: &str,
 ) -> Result<(Vec<Candle>, Vec<SparkPoint>), KtermError> {
-    let url = match range.to_ascii_uppercase().as_str() {
-        "1D" => format!("https://api.upbit.com/v1/candles/minutes/60?market={}&count=24", market),
-        "1W" => format!("https://api.upbit.com/v1/candles/minutes/240?market={}&count=30", market),
-        "1M" => format!("https://api.upbit.com/v1/candles/days?market={}&count=30", market),
-        "3M" => format!("https://api.upbit.com/v1/candles/days?market={}&count=90", market),
-        _ => format!("https://api.upbit.com/v1/candles/minutes/60?market={}&count=16", market),
-    };
+    let url = upbit_candles_url(market, range);
 
     let resp = client
         .get(&url)
@@ -221,5 +229,41 @@ mod tests {
     #[test]
     fn test_parse_invalid_json_returns_err() {
         assert!(parse_upbit_ticker("{").is_err());
+    }
+
+    #[test]
+    fn upbit_candles_url_maps_ranges_with_count_cap() {
+        assert_eq!(
+            upbit_candles_url("KRW-BTC", "1D"),
+            "https://api.upbit.com/v1/candles/minutes/60?market=KRW-BTC&count=24"
+        );
+        assert_eq!(
+            upbit_candles_url("KRW-BTC", "1W"),
+            "https://api.upbit.com/v1/candles/minutes/240?market=KRW-BTC&count=30"
+        );
+        assert_eq!(
+            upbit_candles_url("KRW-BTC", "1M"),
+            "https://api.upbit.com/v1/candles/days?market=KRW-BTC&count=30"
+        );
+        assert_eq!(
+            upbit_candles_url("KRW-BTC", "3M"),
+            "https://api.upbit.com/v1/candles/days?market=KRW-BTC&count=90"
+        );
+        assert_eq!(
+            upbit_candles_url("KRW-BTC", "1Y"),
+            "https://api.upbit.com/v1/candles/days?market=KRW-BTC&count=200"
+        );
+        assert_eq!(
+            upbit_candles_url("KRW-BTC", "5y"),
+            "https://api.upbit.com/v1/candles/weeks?market=KRW-BTC&count=200"
+        );
+        assert_eq!(
+            upbit_candles_url("KRW-BTC", "MAX"),
+            "https://api.upbit.com/v1/candles/months?market=KRW-BTC&count=200"
+        );
+        assert_eq!(
+            upbit_candles_url("KRW-BTC", "BOARD"),
+            "https://api.upbit.com/v1/candles/minutes/60?market=KRW-BTC&count=16"
+        );
     }
 }
