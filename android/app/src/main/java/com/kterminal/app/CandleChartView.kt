@@ -11,7 +11,9 @@ import android.graphics.Typeface
 import android.annotation.SuppressLint
 import android.util.AttributeSet
 import android.util.TypedValue
+import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.content.ContextCompat
@@ -21,6 +23,7 @@ import kotlin.math.abs
 /**
  * Android 7 경량 캔들 + MA5/MA20 + 거래량 히스토그램 + 트레이더 렌즈 수평선 + 매물대 오버레이 차트 뷰
  * + 터치 크로스헤어 / OHLCV 미니 HUD
+ * + 인덱스 슬라이싱 핀치 줌·팬·더블탭 초기화
  * (onDraw 내 객체 할당 0건)
  */
 class CandleChartView @JvmOverloads constructor(
@@ -275,6 +278,86 @@ class CandleChartView @JvmOverloads constructor(
     private val hudBoxH = hudTimePaint.textSize + hudOhlcvPaint.textSize + hudPadV * 2f + hudLineGap
     private val closeBadgePadH = 3f * density
     private val closeBadgeH = 13f * density
+
+    // 줌 뷰포트: 리스트 복사·Canvas.scale 없이 [visibleStart, visibleEnd)만 순회한다.
+    private val viewport = ChartViewport()
+    private var scaling = false
+    private var panning = false
+    private var panLastX = 0f
+    private var pinchLastFocusFrac = 0.5f
+    private var zoomPillHit = false
+    private var longPressCrosshair = false
+    private var suppressTapAction = false
+    private val zoomPillRect = RectF()
+    private var zoomPillLabelW = 0f
+    private val zoomPillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xFF000000.toInt()
+    }
+    private val zoomPillBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = 0xFFF5A623.toInt()
+    }
+    private val zoomPillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFF5A623.toInt()
+        textSize = 9.5f * sp
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val zoomPillPadH = 4f * density
+    private val zoomPillH = 14f * density
+    private val scaleDetector = ScaleGestureDetector(
+        context,
+        object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                if (!zoomGesturesEnabled()) return false
+                scaling = true
+                panning = false
+                longPressCrosshair = false
+                hideCrosshair(invalidateView = false)
+                dropStaticCache()
+                parent?.requestDisallowInterceptTouchEvent(true)
+                pinchLastFocusFrac = focusFractionOf(detector.focusX)
+                return true
+            }
+
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                if (!zoomGesturesEnabled()) return false
+                val frac = focusFractionOf(detector.focusX)
+                var changed = viewport.zoomAt(detector.scaleFactor, pinchLastFocusFrac)
+                val panFrac = pinchLastFocusFrac - frac
+                pinchLastFocusFrac = frac
+                if (panFrac != 0f && viewport.panBy(panFrac)) changed = true
+                if (changed) applyViewportChange()
+                return true
+            }
+
+            override fun onScaleEnd(detector: ScaleGestureDetector) {
+                scaling = false
+            }
+        }
+    )
+    private val gestureDetector = GestureDetector(
+        context,
+        object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (!viewport.isZoomed || !zoomGesturesEnabled()) return false
+                suppressTapAction = true
+                resetViewport()
+                return true
+            }
+
+            override fun onLongPress(e: MotionEvent) {
+                if (!viewport.isZoomed || scaling || !zoomGesturesEnabled()) return
+                longPressCrosshair = true
+                panning = false
+                dropStaticCache()
+                selectCrosshairAt(e.x)
+            }
+        }
+    )
 
     // 드래그 중에만 유지하는 정적 차트 캐시. RGB_565 ~980×500 ≈ 0.9MB, 종료 시 recycle.
     private var staticCache: Bitmap? = null
@@ -592,6 +675,10 @@ class CandleChartView @JvmOverloads constructor(
         maxVol = if (maxV > 0L) maxV else 1L
         lblMaxVol = if (maxV > 0L) Formatters.formatVolumeCompact(maxV, currency) else ""
 
+        viewport.setTotalCount(n)
+        viewport.reset()
+        zoomPillLabelW = 0f
+        zoomPillRect.setEmpty()
         recomputeBoundsAndOverlays()
         dropStaticCache()
         invalidate()
@@ -603,6 +690,10 @@ class CandleChartView @JvmOverloads constructor(
         if (chartRange == next) return
         chartRange = next
         hideCrosshair(invalidateView = false)
+        viewport.reset()
+        zoomPillLabelW = 0f
+        zoomPillRect.setEmpty()
+        if (closes.size >= 2) recomputeVisiblePriceBounds()
         dropStaticCache()
         invalidate()
     }
@@ -803,7 +894,7 @@ class CandleChartView @JvmOverloads constructor(
                     val volTop = padTop + priceH + gapH
                     val volBottom = volTop + totalH * 0.22f
                     val priceSpan = if (maxPrice - minPrice < 1e-9) 1.0 else (maxPrice - minPrice)
-                    drawCrosshairHud(canvas, padLeft, plotW, padTop, priceH, volBottom, n, priceSpan)
+                    drawCrosshairHud(canvas, padLeft, plotW, padTop, priceH, volBottom, priceSpan)
                 }
                 return
             }
@@ -879,8 +970,12 @@ class CandleChartView @JvmOverloads constructor(
         // 매물대 막대는 캔들 뒤에 깔아 시인성을 유지한다.
         drawVolumeProfileBars(canvas, padLeft, plotW, padTop, priceH, botY, priceSpan)
 
-        // Candlesticks + Volume histogram
-        val step = plotW / n.toFloat()
+        // Candlesticks + Volume histogram: 보이는 정수 구간만 순회한다.
+        val visStart = viewport.visibleStart.coerceIn(0, n)
+        val visEnd = viewport.visibleEnd.coerceIn(visStart, n)
+        val visCount = visEnd - visStart
+        if (visCount < 2) return
+        val step = plotW / visCount.toFloat()
         val halfBody = (step * 0.34f).coerceIn(1.5f * density, 7f * density)
         val minBodyH = 1.5f * density
 
@@ -889,8 +984,8 @@ class CandleChartView @JvmOverloads constructor(
         var ma5Started = false
         var ma20Started = false
 
-        for (i in 0 until n) {
-            val cx = padLeft + (i + 0.5f) * step
+        for (i in visStart until visEnd) {
+            val cx = padLeft + ((i - visStart) + 0.5f) * step
             val o = opens[i]
             val h = highs[i]
             val l = lows[i]
@@ -961,7 +1056,7 @@ class CandleChartView @JvmOverloads constructor(
         drawPrevClosePill(canvas, padLeft, padTop, priceH)
 
         // v1.4.0 ECO 마커 (캔들 뒤가 아닌 위에 점선, 플롯 영역 내부)
-        drawEcoMarkers(canvas, padLeft, plotW, padTop, botY, n)
+        drawEcoMarkers(canvas, padLeft, plotW, padTop, botY, visStart, visCount)
 
         // Trader Lens horizontal dashed overlays (zero allocation)
         val plotRight = padLeft + plotW
@@ -1148,8 +1243,10 @@ class CandleChartView @JvmOverloads constructor(
             }
         }
 
+        drawZoomResetPill(canvas, padLeft, plotW, padTop)
+
         if (includeCrosshair) {
-            drawCrosshairHud(canvas, padLeft, plotW, padTop, priceH, volBottom, n, priceSpan)
+            drawCrosshairHud(canvas, padLeft, plotW, padTop, priceH, volBottom, priceSpan)
         }
     }
 
@@ -1238,6 +1335,9 @@ class CandleChartView @JvmOverloads constructor(
         benchChipTail = chipTail
         benchChipAlphaPositive = alphaPositive
         hideCrosshair(invalidateView = false)
+        viewport.reset()
+        zoomPillLabelW = 0f
+        zoomPillRect.setEmpty()
         dropStaticCache()
         invalidate()
     }
@@ -1384,19 +1484,38 @@ class CandleChartView @JvmOverloads constructor(
         )
     }
 
-    private fun drawEcoMarkers(canvas: Canvas, padLeft: Float, plotW: Float, padTop: Float, botY: Float, n: Int) {
-        if (!ecoEnabled || ecoCount == 0 || n < 2) return
-        val total = if (ecoTotalN >= 2) ecoTotalN else n
-        val step = plotW / total.toFloat()
+    private fun drawEcoMarkers(
+        canvas: Canvas,
+        padLeft: Float,
+        plotW: Float,
+        padTop: Float,
+        botY: Float,
+        visStart: Int,
+        visCount: Int
+    ) {
+        if (!ecoEnabled || ecoCount == 0 || visCount < 2) return
+        val visEnd = visStart + visCount
+        val step = plotW / visCount.toFloat()
         val plotRight = padLeft + plotW
         val gap = 44f * density
         // 라벨 충돌 회피: 인접 44dp 미만이면 우선순위(실적 > FOMC > CPI > 기타) 높은 1개만 라벨
         for (i in 0 until ecoCount) ecoShowLabel[i] = true
         var i = 0
         while (i < ecoCount) {
+            val idxI = ecoIdx[i]
+            if (idxI < visStart || idxI >= visEnd) {
+                ecoShowLabel[i] = false
+                i++
+                continue
+            }
             var j = i + 1
-            val xi = padLeft + (ecoIdx[i] + 0.5f) * step
-            while (j < ecoCount && padLeft + (ecoIdx[j] + 0.5f) * step - xi < gap) j++
+            val xi = padLeft + ((idxI - visStart) + 0.5f) * step
+            while (j < ecoCount) {
+                val idxJ = ecoIdx[j]
+                if (idxJ < visStart || idxJ >= visEnd) break
+                if (padLeft + ((idxJ - visStart) + 0.5f) * step - xi >= gap) break
+                j++
+            }
             if (j - i > 1) {
                 var best = i
                 for (k in i until j) if (ecoPrio[k] > ecoPrio[best]) best = k
@@ -1407,8 +1526,8 @@ class CandleChartView @JvmOverloads constructor(
         val labelBase = 10f * density
         for (k in 0 until ecoCount) {
             val idx = ecoIdx[k]
-            if (idx < 0 || idx >= total) continue
-            val x = padLeft + (idx + 0.5f) * step
+            if (idx < visStart || idx >= visEnd) continue
+            val x = padLeft + ((idx - visStart) + 0.5f) * step
             if (x > plotRight) continue
             canvas.drawLine(x, padTop, x, botY, ecoLinePaint)
             if (ecoShowLabel[k]) {
@@ -1479,7 +1598,7 @@ class CandleChartView @JvmOverloads constructor(
             }
         }
 
-        drawEcoMarkers(canvas, padLeft, plotW, padTop, botY, n)
+        drawEcoMarkers(canvas, padLeft, plotW, padTop, botY, 0, n)
 
         // 0.0% 기준 수평 점선
         if (0.0 in mn..mx) {
@@ -1607,17 +1726,24 @@ class CandleChartView @JvmOverloads constructor(
         hudPctW = pctPaint.measureText(hudPct)
         hudOhlcvW = hudOhlcvPaint.measureText(hudOhlcv)
         hudCloseW = closeBadgeTextPaint.measureText(hudClose)
-        hudPlaceRight = ChartCrosshair.hudOnRight(idx, n)
+        val visCount = viewport.visibleCount.coerceAtLeast(1)
+        val rel = (idx - viewport.visibleStart).coerceIn(0, visCount - 1)
+        hudPlaceRight = ChartCrosshair.hudOnRight(rel, visCount)
     }
 
     private fun selectCrosshairAt(touchX: Float) {
         val n = closes.size
         if (n < 2 || benchOn || width <= 0) return
+        val visStart = viewport.visibleStart.coerceIn(0, n)
+        val visEnd = viewport.visibleEnd.coerceIn(visStart, n)
+        val visCount = visEnd - visStart
+        if (visCount < 2) return
         val padLeft = 8f * density
         val padRight = 64f * density
         val plotW = width - padLeft - padRight
-        val idx = ChartCrosshair.nearestIndex(touchX, padLeft, plotW, n)
-        if (idx < 0) return
+        val rel = ChartCrosshair.nearestIndex(touchX, padLeft, plotW, visCount)
+        if (rel < 0) return
+        val idx = visStart + rel
         if (crosshairOn && idx == crosshairIndex) return
         crosshairOn = true
         crosshairIndex = idx
@@ -1632,14 +1758,18 @@ class CandleChartView @JvmOverloads constructor(
         padTop: Float,
         priceH: Float,
         volBottom: Float,
-        n: Int,
         priceSpan: Double
     ) {
         if (!crosshairOn) return
+        val n = closes.size
         val idx = crosshairIndex
         if (idx < 0 || idx >= n) return
-        val step = plotW / n.toFloat()
-        val cx = padLeft + (idx + 0.5f) * step
+        val visStart = viewport.visibleStart.coerceIn(0, n)
+        val visEnd = viewport.visibleEnd.coerceIn(visStart, n)
+        val visCount = visEnd - visStart
+        if (visCount < 2 || idx < visStart || idx >= visEnd) return
+        val step = plotW / visCount.toFloat()
+        val cx = padLeft + ((idx - visStart) + 0.5f) * step
         val close = closes[idx]
         val yClose = padTop + ((maxPrice - close) / priceSpan).toFloat() * priceH
         val plotRight = padLeft + plotW
@@ -1691,27 +1821,73 @@ class CandleChartView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val n = closes.size
         if (n < 2 || benchOn) return super.onTouchEvent(event)
+        scaleDetector.onTouchEvent(event)
+        gestureDetector.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 touchDownX = event.x
                 touchDownY = event.y
                 touchMoved = false
-                selectCrosshairAt(event.x)
+                panning = false
+                longPressCrosshair = false
+                panLastX = event.x
+                zoomPillHit = viewport.isZoomed && hitZoomPill(event.x, event.y)
+                if (!viewport.isZoomed && !zoomPillHit) {
+                    selectCrosshairAt(event.x)
+                }
+                return true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                hideCrosshair(invalidateView = true)
+                dropStaticCache()
+                longPressCrosshair = false
+                panning = false
+                parent?.requestDisallowInterceptTouchEvent(true)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (abs(event.x - touchDownX) > touchSlop || abs(event.y - touchDownY) > touchSlop) {
                     touchMoved = true
                 }
-                selectCrosshairAt(event.x)
+                if (scaling || event.pointerCount >= 2) {
+                    return true
+                }
+                if (viewport.isZoomed) {
+                    if (longPressCrosshair || crosshairOn) {
+                        selectCrosshairAt(event.x)
+                    } else if (touchMoved && !zoomPillHit) {
+                        panViewportByTouch(event.x)
+                    }
+                } else {
+                    selectCrosshairAt(event.x)
+                }
+                return true
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val remain = if (event.actionIndex == 0) 1 else 0
+                if (remain < event.pointerCount) {
+                    panLastX = event.getX(remain)
+                    touchDownX = panLastX
+                }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
-                val shortTap = event.actionMasked == MotionEvent.ACTION_UP && !touchMoved
+                val shortTap = event.actionMasked == MotionEvent.ACTION_UP && !touchMoved && !scaling
+                val tappedPill = shortTap && zoomPillHit
+                val skipClick = suppressTapAction || viewport.isZoomed
                 hideCrosshair(invalidateView = true)
-                if (shortTap) {
+                panning = false
+                longPressCrosshair = false
+                scaling = false
+                zoomPillHit = false
+                suppressTapAction = false
+                if (tappedPill) {
+                    resetViewport()
+                    return true
+                }
+                if (shortTap && !skipClick) {
                     val host = parent
                     if (host is View && host.isClickable) {
                         host.performClick()
@@ -1722,6 +1898,123 @@ class CandleChartView @JvmOverloads constructor(
                 return true
             }
         }
-        return super.onTouchEvent(event)
+        return true
+    }
+
+    private fun zoomGesturesEnabled(): Boolean {
+        return closes.size >= 2 && !benchOn
+    }
+
+    private fun focusFractionOf(focusX: Float): Float {
+        val padLeft = 8f * density
+        val padRight = 64f * density
+        val plotW = width - padLeft - padRight
+        if (plotW <= 0f) return 0.5f
+        return ((focusX - padLeft) / plotW).coerceIn(0f, 1f)
+    }
+
+    private fun panViewportByTouch(touchX: Float) {
+        val padLeft = 8f * density
+        val padRight = 64f * density
+        val plotW = width - padLeft - padRight
+        if (plotW <= 0f) return
+        if (!panning) {
+            panning = true
+            dropStaticCache()
+        }
+        val dx = touchX - panLastX
+        panLastX = touchX
+        if (dx == 0f) return
+        // 손가락을 오른쪽으로 끌면 이전 봉이 보이도록 창을 왼쪽으로 민다.
+        if (viewport.panBy(-dx / plotW)) {
+            applyViewportChange()
+        }
+    }
+
+    private fun applyViewportChange() {
+        recomputeVisiblePriceBounds()
+        refreshZoomPillMetrics()
+        dropStaticCache()
+        invalidate()
+    }
+
+    private fun resetViewport() {
+        val wasZoomed = viewport.isZoomed
+        viewport.reset()
+        zoomPillLabelW = 0f
+        zoomPillRect.setEmpty()
+        hideCrosshair(invalidateView = false)
+        if (wasZoomed) {
+            recomputeVisiblePriceBounds()
+        }
+        dropStaticCache()
+        invalidate()
+    }
+
+    private fun refreshZoomPillMetrics() {
+        val label = viewport.zoomLabel
+        zoomPillLabelW = if (label.isEmpty()) 0f else zoomPillTextPaint.measureText(label)
+    }
+
+    private fun recomputeVisiblePriceBounds() {
+        val n = closes.size
+        if (n <= 0) return
+        val start = viewport.visibleStart.coerceIn(0, n)
+        val end = viewport.visibleEnd.coerceIn(start, n)
+        if (end <= start) return
+        var minP = Double.MAX_VALUE
+        var maxP = -Double.MAX_VALUE
+        var maxV = 0L
+        for (i in start until end) {
+            if (lows[i] < minP) minP = lows[i]
+            if (highs[i] > maxP) maxP = highs[i]
+            if (volumes[i] > maxV) maxV = volumes[i]
+        }
+        if (!viewport.isZoomed) {
+            val prev = prevClose
+            if (prev != null && prev > 0.0) {
+                if (prev < minP) minP = prev
+                if (prev > maxP) maxP = prev
+            }
+        }
+        rawCandleMin = minP
+        rawCandleMax = maxP
+        maxVol = if (maxV > 0L) maxV else 1L
+        lblMaxVol = if (maxV > 0L) Formatters.formatVolumeCompact(maxV, currentCurrency) else ""
+        recomputeBoundsAndOverlays()
+    }
+
+    private fun hitZoomPill(x: Float, y: Float): Boolean {
+        if (!viewport.isZoomed || zoomPillRect.isEmpty) return false
+        val slop = 6f * density
+        return x >= zoomPillRect.left - slop &&
+            x <= zoomPillRect.right + slop &&
+            y >= zoomPillRect.top - slop &&
+            y <= zoomPillRect.bottom + slop
+    }
+
+    private fun drawZoomResetPill(canvas: Canvas, padLeft: Float, plotW: Float, padTop: Float) {
+        val label = viewport.zoomLabel
+        if (!viewport.isZoomed || label.isEmpty() || zoomPillLabelW <= 0f) {
+            zoomPillRect.setEmpty()
+            return
+        }
+        val plotRight = padLeft + plotW
+        val pillW = zoomPillLabelW + zoomPillPadH * 2f
+        val right = plotRight - 3f * density
+        val left = (right - pillW).coerceAtLeast(padLeft + 2f * density)
+        var top = padTop + 3f * density
+        if (crosshairOn && hudPlaceRight) {
+            top = padTop + 3f * density + hudBoxH + 2f * density
+        }
+        zoomPillRect.set(left, top, left + pillW, top + zoomPillH)
+        canvas.drawRect(zoomPillRect, zoomPillBgPaint)
+        canvas.drawRect(zoomPillRect, zoomPillBorderPaint)
+        canvas.drawText(
+            label,
+            left + zoomPillPadH,
+            top + zoomPillH - 3.5f * density,
+            zoomPillTextPaint
+        )
     }
 }
