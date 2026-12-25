@@ -341,6 +341,7 @@ class MainActivity : AppCompatActivity() {
         tvGpChange = findViewById(R.id.tvGpChange)
         btnOpenFullscreen = findViewById(R.id.btnOpenFullscreen)
         gpCandleChart = findViewById(R.id.gpCandleChart)
+        gpCandleChart.setChartRange(gpRange)
         btnGpLens = findViewById(R.id.btnGpLens)
         btnGpVp = findViewById(R.id.btnGpVp)
         btnGpPosition = findViewById(R.id.btnGpPosition)
@@ -352,6 +353,7 @@ class MainActivity : AppCompatActivity() {
         val sigTo3M = View.OnClickListener {
             if (gpRange != "3M" && (sigRsiNeeds3M || sigMaNeeds3M)) {
                 gpRange = "3M"
+                gpCandleChart.setChartRange(gpRange)
                 updateGpRangeHighlight()
                 loadSelectedGpDetail()
             }
@@ -476,6 +478,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         weiAdapter.notifyDataSetChanged()
         updateFnPinButton()
+        syncGpVolumeProfileFromPrefs()
         loadBoards()
         mainHandler.removeCallbacks(refreshRunnable)
         if (autoRefreshOn) {
@@ -786,6 +789,7 @@ class MainActivity : AppCompatActivity() {
             btn.setOnClickListener {
                 if (gpRange != range) {
                     gpRange = range
+                    gpCandleChart.setChartRange(gpRange)
                     updateGpRangeHighlight()
                     gpEcoKey = ""
                     loadSelectedGpDetail()
@@ -1310,9 +1314,13 @@ class MainActivity : AppCompatActivity() {
             val price = if (quoteObj != null) quoteObj.optDouble("price", 0.0) else null
             val changePct = if (quoteObj != null) quoteObj.optDouble("change_pct", 0.0) else null
 
-            val prevClose = if (root.has("prev_close") && !root.isNull("prev_close")) {
+            val rawPrevClose = if (root.has("prev_close") && !root.isNull("prev_close")) {
                 root.optDouble("prev_close")
             } else null
+            val change = if (quoteObj != null && quoteObj.has("change") && !quoteObj.isNull("change")) {
+                quoteObj.optDouble("change")
+            } else null
+            val prevClose = ChartSessionSync.resolvePrevClose(rawPrevClose, price, change)
 
             var opens: DoubleArray? = null
             var highs: DoubleArray? = null
@@ -1460,6 +1468,7 @@ class MainActivity : AppCompatActivity() {
                 (data.closes.lastOrNull() ?: 0.0) + "|" + (data.prevClose ?: 0.0) + "|" + data.currency
             if (chartKey != lastChartRenderedKey) {
                 lastChartRenderedKey = chartKey
+                gpCandleChart.setChartRange(gpRange)
                 gpCandleChart.setCandles(
                     data.opens, data.highs, data.lows, data.closes, data.vols,
                     data.prevClose, data.currency, data.timestamps
@@ -1682,6 +1691,7 @@ class MainActivity : AppCompatActivity() {
             putExtra("krw_mode", krwModeOn)
             putExtra("usd_krw", usdKrwRate)
             putExtra("extra_lens_on", gpLensIndex >= 0 || pendingLensOn)
+            putExtra(ChartSessionSync.EXTRA_CHART_RANGE, ChartSessionSync.fullscreenRange(gpRange))
         }
         startActivity(intent)
     }
@@ -2066,6 +2076,7 @@ class MainActivity : AppCompatActivity() {
                 tvChange = findViewById(chgIds[i]),
                 chart = findViewById(chartIds[i])
             )
+            holder.chart.setChartRange("1M")
             holder.cell.setOnClickListener {
                 if (holder.boundSymbol.isNotEmpty()) {
                     openDetail(holder.boundSymbol, holder.boundNameKo)
@@ -2145,6 +2156,7 @@ class MainActivity : AppCompatActivity() {
             val sym = symbols[i]
             val cached = quadCandleCache[sym.uppercase(Locale.US)]
             if (cached != null && cached.opens != null && cached.closes != null && cached.closes.isNotEmpty()) {
+                quadCellHolders[i].chart.setChartRange("1M")
                 quadCellHolders[i].chart.setCandles(
                     cached.opens,
                     cached.highs!!,
@@ -2175,6 +2187,7 @@ class MainActivity : AppCompatActivity() {
                         if (quadModeOn && i < quadCellHolders.size &&
                             quadCellHolders[i].boundSymbol.equals(sym, ignoreCase = true)
                         ) {
+                            quadCellHolders[i].chart.setChartRange("1M")
                             quadCellHolders[i].chart.setCandles(
                                 parsed.opens,
                                 parsed.highs!!,
@@ -2659,6 +2672,14 @@ class MainActivity : AppCompatActivity() {
     // ================= 매물대 Volume Profile 오버레이 =================
     private var gpVpOn = false
     private var gpVpSeq = 0
+
+    private fun syncGpVolumeProfileFromPrefs() {
+        val prefsOn = VolumeProfilePrefs.isOn(this)
+        if (!ChartSessionSync.vpNeedsRefresh(gpVpOn, prefsOn)) return
+        gpVpOn = prefsOn
+        updateGpVpChip()
+        refreshGpVolumeProfile()
+    }
 
     private fun setupGpVolumeProfile() {
         gpVpOn = VolumeProfilePrefs.isOn(this)

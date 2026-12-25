@@ -81,6 +81,9 @@ class DetailActivity : AppCompatActivity() {
 
         symbol = intent.getStringExtra(EXTRA_SYMBOL) ?: "TSLA"
         val initialName = intent.getStringExtra(EXTRA_NAME_KO) ?: symbol
+        currentRange = ChartSessionSync.fullscreenRange(
+            intent.getStringExtra(ChartSessionSync.EXTRA_CHART_RANGE)
+        )
 
         tvDetailName = findViewById(R.id.tvDetailName)
         tvDetailSymbol = findViewById(R.id.tvDetailSymbol)
@@ -98,6 +101,7 @@ class DetailActivity : AppCompatActivity() {
         tvDetailChange = findViewById(R.id.tvDetailChange)
         btnPinDetail = findViewById(R.id.btnPinDetail)
         candleChartView = findViewById(R.id.candleChartView)
+        candleChartView.setChartRange(currentRange)
         btnDetailLens = findViewById(R.id.btnDetailLens)
         btnDetailVp = findViewById(R.id.btnDetailVp)
         detailLensBar = findViewById(R.id.detailLensBar)
@@ -140,6 +144,7 @@ class DetailActivity : AppCompatActivity() {
             btn.setOnClickListener {
                 if (currentRange != range) {
                     currentRange = range
+                    candleChartView.setChartRange(currentRange)
                     updateRangeButtons()
                     loadDetail()
                 }
@@ -312,9 +317,14 @@ class DetailActivity : AppCompatActivity() {
                 tvDetailChange.setTextColor(Formatters.changeColor(this, changePct))
             }
 
-            val prevClose = if (root.has("prev_close") && !root.isNull("prev_close")) {
+            val rawPrevClose = if (root.has("prev_close") && !root.isNull("prev_close")) {
                 root.optDouble("prev_close")
             } else null
+            val quotePrice = quoteObj?.optDouble("price", Double.NaN)?.takeIf { it.isFinite() }
+            val quoteChange = if (quoteObj != null && quoteObj.has("change") && !quoteObj.isNull("change")) {
+                quoteObj.optDouble("change")
+            } else null
+            val prevClose = ChartSessionSync.resolvePrevClose(rawPrevClose, quotePrice, quoteChange)
 
             val vol = if (root.has("volume") && !root.isNull("volume")) {
                 root.optLong("volume", 0L)
@@ -345,6 +355,7 @@ class DetailActivity : AppCompatActivity() {
                     timestamps[i] = c.optLong("ts", 0L)
                 }
                 tvChartStatus.visibility = View.GONE
+                candleChartView.setChartRange(currentRange)
                 candleChartView.setCandles(opens, highs, lows, closes, vols, prevClose, currency, timestamps)
             } else {
                 val pointsArr = root.optJSONArray("points")
@@ -354,6 +365,7 @@ class DetailActivity : AppCompatActivity() {
                     val zeros = LongArray(n)
                     val pointTs = LongArray(n) { i -> pointsArr.optJSONObject(i)?.optLong("ts", 0L) ?: 0L }
                     tvChartStatus.visibility = View.GONE
+                    candleChartView.setChartRange(currentRange)
                     candleChartView.setCandles(vals, vals, vals, vals, zeros, prevClose, currency, pointTs)
                 } else {
                     tvChartStatus.visibility = View.VISIBLE
@@ -578,6 +590,16 @@ class DetailActivity : AppCompatActivity() {
         btnAlertDetail.text = if (cnt > 0) "ALRT($cnt)" else "ALRT"
         // v1.2.1 CDO: 비활성 ALRT는 중립 테두리(#2F3336), 경보 설정 시에만 앰버
         btnAlertDetail.setBackgroundResource(if (cnt > 0) R.drawable.bg_fn_key_on else R.drawable.bg_fn_key_off)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val prefsOn = VolumeProfilePrefs.isOn(this)
+        if (ChartSessionSync.vpNeedsRefresh(detailVpOn, prefsOn)) {
+            detailVpOn = prefsOn
+            updateDetailVpChip()
+            refreshDetailVolumeProfile()
+        }
     }
 
     private fun setupDetailVolumeProfile() {

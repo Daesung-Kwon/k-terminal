@@ -103,11 +103,25 @@ class CandleChartView @JvmOverloads constructor(
         strokeWidth = 1f * density
         color = ContextCompat.getColor(context, R.color.kt_divider)
     }
+    // API 24 GPU 가속 유지를 위해 PREV 기준선은 실선만 쓴다. DashPathEffect 금지.
     private val prevClosePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
-        color = ContextCompat.getColor(context, R.color.kt_text_secondary)
-        pathEffect = DashPathEffect(floatArrayOf(5f * density, 4f * density), 0f)
+        color = 0x88788296.toInt()
+    }
+    private val prevPillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xFF000000.toInt()
+    }
+    private val prevPillBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = 0xFF8B98A5.toInt()
+    }
+    private val prevPillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF8B98A5.toInt()
+        textSize = 8.5f * sp
+        typeface = Typeface.MONOSPACE
     }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ContextCompat.getColor(context, R.color.kt_text_secondary)
@@ -243,7 +257,7 @@ class CandleChartView @JvmOverloads constructor(
     private var touchDownX = 0f
     private var touchDownY = 0f
     private var touchMoved = false
-    private var hudDaily = true
+    private var chartRange = "1D"
     private var hudTime = ""
     private var hudPct = ""
     private var hudOhlcv = ""
@@ -305,6 +319,11 @@ class CandleChartView @JvmOverloads constructor(
     private var vpCount = 0
     private var vpPocIndex = -1
     private var vpPocPrice = Double.NaN
+    private var pocPillVisible = false
+    private var pocPillTop = 0f
+    private var pocPillH = 0f
+    private var prevPillLabel = ""
+    private var prevPillLabelW = 0f
     // v1.3.0 r3: 포지션 배지 불투명 다크 배경 (캔들·축 라벨 비침 방지)
     private val posBadgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -538,7 +557,7 @@ class CandleChartView @JvmOverloads constructor(
             val copyN = minOf(n, ts.size)
             for (i in 0 until copyN) timestamps[i] = ts[i]
         }
-        hudDaily = ChartCrosshair.isDailySeries(timestamps)
+        rebuildPrevPillLabel()
         hideCrosshair(invalidateView = false)
         ma5 = DoubleArray(n) { Double.NaN }
         ma20 = DoubleArray(n) { Double.NaN }
@@ -576,6 +595,27 @@ class CandleChartView @JvmOverloads constructor(
         recomputeBoundsAndOverlays()
         dropStaticCache()
         invalidate()
+    }
+
+    /** Q2/F5가 같은 기간 규칙을 쓰도록 차트 레인지를 맞춘다. */
+    fun setChartRange(range: String) {
+        val next = ChartSessionSync.normalizeRange(range)
+        if (chartRange == next) return
+        chartRange = next
+        hideCrosshair(invalidateView = false)
+        dropStaticCache()
+        invalidate()
+    }
+
+    private fun rebuildPrevPillLabel() {
+        val pc = prevClose
+        if (pc != null && pc > 0.0 && pc.isFinite()) {
+            prevPillLabel = ChartPrevClose.formatPill(pc, currentCurrency)
+            prevPillLabelW = prevPillTextPaint.measureText(prevPillLabel)
+        } else {
+            prevPillLabel = ""
+            prevPillLabelW = 0f
+        }
     }
 
     private fun kindCode(kind: String): Int {
@@ -829,10 +869,10 @@ class CandleChartView @JvmOverloads constructor(
 
         val priceSpan = if (maxPrice - minPrice < 1e-9) 1.0 else (maxPrice - minPrice)
 
-        // Previous close dashed line
+        // 1D 전일 종가 실선 기준선. 1W/1M/3M에서는 그리지 않는다.
         val pc = prevClose
-        if (pc != null && pc >= minPrice && pc <= maxPrice) {
-            val py = padTop + ((maxPrice - pc) / priceSpan).toFloat() * priceH
+        if (ChartPrevClose.visible(chartRange, pc, minPrice, maxPrice) && pc != null) {
+            val py = ChartPrevClose.yForPrice(pc, minPrice, maxPrice, padTop, priceH)
             canvas.drawLine(padLeft, py, padLeft + plotW, py, prevClosePaint)
         }
 
@@ -918,6 +958,7 @@ class CandleChartView @JvmOverloads constructor(
         if (ma5Started) canvas.drawPath(ma5Path, ma5Paint)
 
         drawVolumeProfilePoc(canvas, padLeft, plotW, padTop, priceH, priceSpan)
+        drawPrevClosePill(canvas, padLeft, padTop, priceH)
 
         // v1.4.0 ECO 마커 (캔들 뒤가 아닌 위에 점선, 플롯 영역 내부)
         drawEcoMarkers(canvas, padLeft, plotW, padTop, botY, n)
@@ -1273,6 +1314,7 @@ class CandleChartView @JvmOverloads constructor(
         priceH: Float,
         priceSpan: Double
     ) {
+        pocPillVisible = false
         if (vpCount <= 0) return
         val poc = vpPocPrice
         if (!poc.isFinite() || poc < minPrice || poc > maxPrice) return
@@ -1289,6 +1331,9 @@ class CandleChartView @JvmOverloads constructor(
             padTop + 1f * density,
             padTop + priceH - boxH - 1f * density
         )
+        pocPillVisible = true
+        pocPillTop = boxTop
+        pocPillH = boxH
         tmpRect.set(left, boxTop, left + vpPocLabelWidth + padH * 2f, boxTop + boxH)
         canvas.drawRect(tmpRect, vpPocLabelBgPaint)
         canvas.drawRect(tmpRect, vpPocLabelBorderPaint)
@@ -1297,6 +1342,45 @@ class CandleChartView @JvmOverloads constructor(
             left + padH,
             boxTop + boxH - padV,
             vpPocLabelPaint
+        )
+    }
+
+    private fun drawPrevClosePill(
+        canvas: Canvas,
+        padLeft: Float,
+        padTop: Float,
+        priceH: Float
+    ) {
+        val pc = prevClose
+        if (!ChartPrevClose.visible(chartRange, pc, minPrice, maxPrice) || pc == null) return
+        if (prevPillLabel.isEmpty()) return
+        val priceSpan = if (maxPrice - minPrice < 1e-9) 1.0 else (maxPrice - minPrice)
+        val py = ChartPrevClose.yForPrice(pc, minPrice, maxPrice, padTop, priceH)
+        val padH = 3f * density
+        val padV = 1.5f * density
+        val boxH = prevPillTextPaint.textSize + padV * 2f
+        val minTop = padTop + 1f * density
+        val maxTop = padTop + priceH - boxH - 1f * density
+        val naturalTop = (py - boxH * 0.5f).coerceIn(minTop, maxTop)
+        val boxTop = ChartPrevClose.resolvePrevPillTop(
+            prevNaturalTop = naturalTop,
+            prevH = boxH,
+            pocTop = pocPillTop,
+            pocH = pocPillH,
+            minTop = minTop,
+            maxTop = maxTop,
+            gap = 2f * density,
+            pocVisible = pocPillVisible
+        )
+        val left = padLeft + 4f * density
+        tmpRect.set(left, boxTop, left + prevPillLabelW + padH * 2f, boxTop + boxH)
+        canvas.drawRect(tmpRect, prevPillBgPaint)
+        canvas.drawRect(tmpRect, prevPillBorderPaint)
+        canvas.drawText(
+            prevPillLabel,
+            left + padH,
+            boxTop + boxH - padV,
+            prevPillTextPaint
         )
     }
 
@@ -1495,7 +1579,7 @@ class CandleChartView @JvmOverloads constructor(
             return
         }
         val ts = if (idx < timestamps.size) timestamps[idx] else 0L
-        hudTime = ChartCrosshair.formatHudTime(ts, hudDaily)
+        hudTime = ChartCrosshair.formatHudTimeForRange(ts, chartRange)
         val pc = prevClose
         val ref = when {
             idx > 0 -> closes[idx - 1]
