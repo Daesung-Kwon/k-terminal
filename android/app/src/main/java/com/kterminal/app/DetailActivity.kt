@@ -334,6 +334,7 @@ class DetailActivity : AppCompatActivity() {
                 val lows = DoubleArray(n)
                 val closes = DoubleArray(n)
                 val vols = LongArray(n)
+                val timestamps = LongArray(n)
                 for (i in 0 until n) {
                     val c = candlesArr.optJSONObject(i) ?: continue
                     opens[i] = c.optDouble("open", 0.0)
@@ -341,17 +342,19 @@ class DetailActivity : AppCompatActivity() {
                     lows[i] = c.optDouble("low", 0.0)
                     closes[i] = c.optDouble("close", 0.0)
                     vols[i] = c.optLong("volume", 0L)
+                    timestamps[i] = c.optLong("ts", 0L)
                 }
                 tvChartStatus.visibility = View.GONE
-                candleChartView.setCandles(opens, highs, lows, closes, vols, prevClose, currency)
+                candleChartView.setCandles(opens, highs, lows, closes, vols, prevClose, currency, timestamps)
             } else {
                 val pointsArr = root.optJSONArray("points")
                 if (pointsArr != null && pointsArr.length() >= 2) {
                     val n = pointsArr.length()
                     val vals = DoubleArray(n) { i -> pointsArr.optJSONObject(i)?.optDouble("close", 0.0) ?: 0.0 }
                     val zeros = LongArray(n)
+                    val pointTs = LongArray(n) { i -> pointsArr.optJSONObject(i)?.optLong("ts", 0L) ?: 0L }
                     tvChartStatus.visibility = View.GONE
-                    candleChartView.setCandles(vals, vals, vals, vals, zeros, prevClose, currency)
+                    candleChartView.setCandles(vals, vals, vals, vals, zeros, prevClose, currency, pointTs)
                 } else {
                     tvChartStatus.visibility = View.VISIBLE
                     tvChartStatus.text = if (ok) "차트 데이터 부족" else root.optString("error", "조회 실패")

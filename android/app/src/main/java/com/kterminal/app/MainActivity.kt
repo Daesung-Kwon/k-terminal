@@ -74,6 +74,7 @@ class MainActivity : AppCompatActivity() {
         val lows: DoubleArray?,
         val closes: DoubleArray?,
         val vols: LongArray?,
+        val timestamps: LongArray? = null,
         val per: String,
         val pbr: String,
         val mcap: String,
@@ -1275,6 +1276,7 @@ class MainActivity : AppCompatActivity() {
                     lows = null,
                     closes = null,
                     vols = null,
+                    timestamps = null,
                     per = "-",
                     pbr = "-",
                     mcap = "-",
@@ -1317,6 +1319,7 @@ class MainActivity : AppCompatActivity() {
             var lows: DoubleArray? = null
             var closes: DoubleArray? = null
             var vols: LongArray? = null
+            var timestamps: LongArray? = null
 
             val candlesArr = root.optJSONArray("candles")
             if (candlesArr != null && candlesArr.length() >= 2) {
@@ -1326,6 +1329,7 @@ class MainActivity : AppCompatActivity() {
                 lows = DoubleArray(n)
                 closes = DoubleArray(n)
                 vols = LongArray(n)
+                timestamps = LongArray(n)
                 for (i in 0 until n) {
                     val c = candlesArr.optJSONObject(i) ?: continue
                     opens[i] = c.optDouble("open", 0.0)
@@ -1333,6 +1337,7 @@ class MainActivity : AppCompatActivity() {
                     lows[i] = c.optDouble("low", 0.0)
                     closes[i] = c.optDouble("close", 0.0)
                     vols[i] = c.optLong("volume", 0L)
+                    timestamps[i] = c.optLong("ts", 0L)
                 }
             } else {
                 val pointsArr = root.optJSONArray("points")
@@ -1344,6 +1349,7 @@ class MainActivity : AppCompatActivity() {
                     lows = vals
                     closes = vals
                     vols = LongArray(n)
+                    timestamps = LongArray(n) { i -> pointsArr.optJSONObject(i)?.optLong("ts", 0L) ?: 0L }
                 }
             }
 
@@ -1389,6 +1395,7 @@ class MainActivity : AppCompatActivity() {
                 lows = lows,
                 closes = closes,
                 vols = vols,
+                timestamps = timestamps,
                 per = per,
                 pbr = pbr,
                 mcap = mcap,
@@ -1417,6 +1424,7 @@ class MainActivity : AppCompatActivity() {
                 lows = null,
                 closes = null,
                 vols = null,
+                timestamps = null,
                 per = "-",
                 pbr = "-",
                 mcap = "-",
@@ -1452,7 +1460,10 @@ class MainActivity : AppCompatActivity() {
                 (data.closes.lastOrNull() ?: 0.0) + "|" + (data.prevClose ?: 0.0) + "|" + data.currency
             if (chartKey != lastChartRenderedKey) {
                 lastChartRenderedKey = chartKey
-                gpCandleChart.setCandles(data.opens, data.highs, data.lows, data.closes, data.vols, data.prevClose, data.currency)
+                gpCandleChart.setCandles(
+                    data.opens, data.highs, data.lows, data.closes, data.vols,
+                    data.prevClose, data.currency, data.timestamps
+                )
             }
         } else {
             tvGpStatus.visibility = View.VISIBLE
@@ -2141,7 +2152,8 @@ class MainActivity : AppCompatActivity() {
                     cached.closes,
                     cached.vols!!,
                     cached.prevClose,
-                    cached.currency
+                    cached.currency,
+                    cached.timestamps
                 )
             }
         }
@@ -2170,7 +2182,8 @@ class MainActivity : AppCompatActivity() {
                                 parsed.closes,
                                 parsed.vols!!,
                                 parsed.prevClose,
-                                parsed.currency
+                                parsed.currency,
+                                parsed.timestamps
                             )
                         }
                     }
