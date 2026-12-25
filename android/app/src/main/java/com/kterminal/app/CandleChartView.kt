@@ -1,6 +1,7 @@
 package com.kterminal.app
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
@@ -187,12 +188,11 @@ class CandleChartView @JvmOverloads constructor(
     private val closeBadgeRect = RectF()
 
     // 터치 크로스헤어 · OHLCV HUD: Paint/RectF 사전 할당, onDraw 할당 0건
-    private val crosshairDash = DashPathEffect(floatArrayOf(4f * density, 3f * density), 0f)
+    // API 24 하드웨어 가속 drawLine은 DashPathEffect에서 소프트웨어 폴백이 나므로 실선만 쓴다.
     private val crosshairPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
-        color = 0x80F5A623.toInt()
-        pathEffect = crosshairDash
+        color = 0x99F5A623.toInt()
     }
     private val hudBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -249,6 +249,24 @@ class CandleChartView @JvmOverloads constructor(
     private var hudOhlcv = ""
     private var hudClose = ""
     private var hudPctSign = 0
+    private var hudTimeW = 0f
+    private var hudPctW = 0f
+    private var hudOhlcvW = 0f
+    private var hudCloseW = 0f
+    private var hudPlaceRight = false
+    private val hudPadH = 5f * density
+    private val hudPadV = 3f * density
+    private val hudLineGap = 2f * density
+    private val hudTimeGap = 8f * density
+    private val hudBoxH = hudTimePaint.textSize + hudOhlcvPaint.textSize + hudPadV * 2f + hudLineGap
+    private val closeBadgePadH = 3f * density
+    private val closeBadgeH = 13f * density
+
+    // 드래그 중에만 유지하는 정적 차트 캐시. RGB_565 ~980×500 ≈ 0.9MB, 종료 시 recycle.
+    private var staticCache: Bitmap? = null
+    private val cacheCanvas = Canvas()
+    private var cacheW = 0
+    private var cacheH = 0
 
     // 매물대 오버레이: Paint/버퍼 사전 생성, onDraw 할당 0건. 토글 OFF면 그리기 생략.
     private val vpBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -366,6 +384,7 @@ class CandleChartView @JvmOverloads constructor(
         posTarget = target ?: 0.0
         posStop = stop ?: 0.0
         recomputeBoundsAndOverlays()
+        dropStaticCache()
         invalidate()
     }
 
@@ -375,6 +394,7 @@ class CandleChartView @JvmOverloads constructor(
         posTarget = 0.0
         posStop = 0.0
         recomputeBoundsAndOverlays()
+        dropStaticCache()
         invalidate()
     }
 
@@ -446,6 +466,7 @@ class CandleChartView @JvmOverloads constructor(
     fun setOverlayLevels(levels: List<PriceLevel>) {
         activeOverlayLevels = levels
         recomputeBoundsAndOverlays()
+        dropStaticCache()
         invalidate()
     }
 
@@ -453,6 +474,7 @@ class CandleChartView @JvmOverloads constructor(
         if (activeOverlayLevels.isEmpty()) return
         activeOverlayLevels = emptyList()
         recomputeBoundsAndOverlays()
+        dropStaticCache()
         invalidate()
     }
 
@@ -479,6 +501,7 @@ class CandleChartView @JvmOverloads constructor(
         vpCount = n
         vpPocIndex = if (pocIndex in 0 until n) pocIndex else -1
         vpPocPrice = pocPrice
+        dropStaticCache()
         invalidate()
     }
 
@@ -487,6 +510,7 @@ class CandleChartView @JvmOverloads constructor(
         vpCount = 0
         vpPocIndex = -1
         vpPocPrice = Double.NaN
+        dropStaticCache()
         invalidate()
     }
 
@@ -550,6 +574,7 @@ class CandleChartView @JvmOverloads constructor(
         lblMaxVol = if (maxV > 0L) Formatters.formatVolumeCompact(maxV, currency) else ""
 
         recomputeBoundsAndOverlays()
+        dropStaticCache()
         invalidate()
     }
 
@@ -704,6 +729,16 @@ class CandleChartView @JvmOverloads constructor(
         }
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        dropStaticCache()
+    }
+
+    override fun onDetachedFromWindow() {
+        dropStaticCache()
+        super.onDetachedFromWindow()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val n = closes.size
@@ -713,6 +748,33 @@ class CandleChartView @JvmOverloads constructor(
             return
         }
 
+        if (crosshairOn && crosshairIndex >= 0) {
+            val cached = obtainStaticCache()
+            if (cached != null) {
+                canvas.drawBitmap(cached, 0f, 0f, null)
+                val padLeft = 8f * density
+                val padRight = 64f * density
+                val padTop = 20f * density
+                val plotW = width - padLeft - padRight
+                val totalH = height - padTop - 8f * density
+                if (plotW > 0f && totalH > 0f) {
+                    val priceH = totalH * 0.72f
+                    val gapH = totalH * 0.06f
+                    val volTop = padTop + priceH + gapH
+                    val volBottom = volTop + totalH * 0.22f
+                    val priceSpan = if (maxPrice - minPrice < 1e-9) 1.0 else (maxPrice - minPrice)
+                    drawCrosshairHud(canvas, padLeft, plotW, padTop, priceH, volBottom, n, priceSpan)
+                }
+                return
+            }
+        }
+
+        drawChartContent(canvas, includeCrosshair = true)
+    }
+
+    private fun drawChartContent(canvas: Canvas, includeCrosshair: Boolean) {
+        val n = closes.size
+        if (n < 2) return
         val padLeft = 8f * density
         val padRight = 64f * density
         val padTop = 20f * density
@@ -1045,7 +1107,9 @@ class CandleChartView @JvmOverloads constructor(
             }
         }
 
-        drawCrosshairHud(canvas, padLeft, plotW, padTop, priceH, volBottom, n, priceSpan)
+        if (includeCrosshair) {
+            drawCrosshairHud(canvas, padLeft, plotW, padTop, priceH, volBottom, n, priceSpan)
+        }
     }
 
     // ================= v1.4.0 벤치마크 겹쳐보기 · ECO 마커 =================
@@ -1133,12 +1197,14 @@ class CandleChartView @JvmOverloads constructor(
         benchChipTail = chipTail
         benchChipAlphaPositive = alphaPositive
         hideCrosshair(invalidateView = false)
+        dropStaticCache()
         invalidate()
     }
 
     fun clearBenchmarkOverlay() {
         if (!benchOn) return
         benchOn = false
+        dropStaticCache()
         invalidate()
     }
 
@@ -1156,6 +1222,7 @@ class CandleChartView @JvmOverloads constructor(
             ecoPrio[ecoCount] = priorities[i]
             ecoCount++
         }
+        dropStaticCache()
         invalidate()
     }
 
@@ -1364,7 +1431,47 @@ class CandleChartView @JvmOverloads constructor(
         canvas.drawText(benchChipTail, padLeft + padH + wHead, 12.5f * density, alphaPaint)
     }
 
+    private fun dropStaticCache() {
+        val bmp = staticCache
+        staticCache = null
+        cacheW = 0
+        cacheH = 0
+        cacheCanvas.setBitmap(null)
+        if (bmp != null && !bmp.isRecycled) bmp.recycle()
+    }
+
+    private fun obtainStaticCache(): Bitmap? {
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return null
+        val existing = staticCache
+        if (existing != null && !existing.isRecycled && cacheW == w && cacheH == h) {
+            return existing
+        }
+        dropStaticCache()
+        return try {
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+            cacheCanvas.setBitmap(bmp)
+            val bg = background
+            if (bg != null) {
+                bg.setBounds(0, 0, w, h)
+                bg.draw(cacheCanvas)
+            } else {
+                cacheCanvas.drawColor(0xFF000000.toInt())
+            }
+            drawChartContent(cacheCanvas, includeCrosshair = false)
+            staticCache = bmp
+            cacheW = w
+            cacheH = h
+            bmp
+        } catch (_: OutOfMemoryError) {
+            dropStaticCache()
+            null
+        }
+    }
+
     private fun hideCrosshair(invalidateView: Boolean) {
+        dropStaticCache()
         if (!crosshairOn && crosshairIndex < 0) return
         crosshairOn = false
         crosshairIndex = -1
@@ -1373,6 +1480,11 @@ class CandleChartView @JvmOverloads constructor(
         hudOhlcv = ""
         hudClose = ""
         hudPctSign = 0
+        hudTimeW = 0f
+        hudPctW = 0f
+        hudOhlcvW = 0f
+        hudCloseW = 0f
+        hudPlaceRight = false
         if (invalidateView) invalidate()
     }
 
@@ -1402,6 +1514,16 @@ class CandleChartView @JvmOverloads constructor(
             opens[idx], highs[idx], lows[idx], closes[idx], vol, currentCurrency
         )
         hudClose = ChartCrosshair.formatHudPrice(closes[idx], currentCurrency)
+        hudTimeW = if (hudTime.isEmpty()) 0f else hudTimePaint.measureText(hudTime)
+        val pctPaint = when (hudPctSign) {
+            1 -> hudUpPaint
+            -1 -> hudDownPaint
+            else -> hudFlatPaint
+        }
+        hudPctW = pctPaint.measureText(hudPct)
+        hudOhlcvW = hudOhlcvPaint.measureText(hudOhlcv)
+        hudCloseW = closeBadgeTextPaint.measureText(hudClose)
+        hudPlaceRight = ChartCrosshair.hudOnRight(idx, n)
     }
 
     private fun selectCrosshairAt(touchX: Float) {
@@ -1441,53 +1563,43 @@ class CandleChartView @JvmOverloads constructor(
         canvas.drawLine(cx, padTop, cx, volBottom, crosshairPaint)
         canvas.drawLine(padLeft, yClose, plotRight, yClose, crosshairPaint)
 
-        val badgePadH = 3f * density
-        val badgeH = 13f * density
-        val closeW = closeBadgeTextPaint.measureText(hudClose)
-        val badgeRight = (width - 2f * density).coerceAtLeast(plotRight + closeW + badgePadH * 2f)
-        val badgeLeft = (badgeRight - closeW - badgePadH * 2f).coerceAtLeast(plotRight + 1f * density)
+        val badgeRight = (width - 2f * density).coerceAtLeast(plotRight + hudCloseW + closeBadgePadH * 2f)
+        val badgeLeft = (badgeRight - hudCloseW - closeBadgePadH * 2f).coerceAtLeast(plotRight + 1f * density)
         val badgeMinTop = padTop
-        val badgeMaxTop = (volBottom - badgeH).coerceAtLeast(badgeMinTop)
-        val badgeTop = (yClose - badgeH * 0.5f).coerceIn(badgeMinTop, badgeMaxTop)
-        closeBadgeRect.set(badgeLeft, badgeTop, badgeRight, badgeTop + badgeH)
+        val badgeMaxTop = (volBottom - closeBadgeH).coerceAtLeast(badgeMinTop)
+        val badgeTop = (yClose - closeBadgeH * 0.5f).coerceIn(badgeMinTop, badgeMaxTop)
+        closeBadgeRect.set(badgeLeft, badgeTop, badgeRight, badgeTop + closeBadgeH)
         canvas.drawRect(closeBadgeRect, closeBadgeBgPaint)
-        canvas.drawText(hudClose, badgeLeft + badgePadH, badgeTop + badgeH - 3f * density, closeBadgeTextPaint)
+        canvas.drawText(hudClose, badgeLeft + closeBadgePadH, badgeTop + closeBadgeH - 3f * density, closeBadgeTextPaint)
 
-        val padH = 5f * density
-        val padV = 3f * density
-        val lineGap = 2f * density
-        val timeW = if (hudTime.isEmpty()) 0f else hudTimePaint.measureText(hudTime)
         val pctPaint = when (hudPctSign) {
             1 -> hudUpPaint
             -1 -> hudDownPaint
             else -> hudFlatPaint
         }
-        val gapTime = if (hudTime.isEmpty()) 0f else 8f * density
-        val line1W = timeW + gapTime + pctPaint.measureText(hudPct)
-        val line2W = hudOhlcvPaint.measureText(hudOhlcv)
-        val contentW = if (line1W > line2W) line1W else line2W
-        val hudW = contentW + padH * 2f
-        val hudH = hudTimePaint.textSize + hudOhlcvPaint.textSize + padV * 2f + lineGap
+        val gapTime = if (hudTime.isEmpty()) 0f else hudTimeGap
+        val line1W = hudTimeW + gapTime + hudPctW
+        val contentW = if (line1W > hudOhlcvW) line1W else hudOhlcvW
+        val hudW = contentW + hudPadH * 2f
         val maxHudW = (plotW - 6f * density).coerceAtLeast(24f * density)
         val drawW = if (hudW > maxHudW) maxHudW else hudW
-        val onRight = ChartCrosshair.hudOnRight(idx, n)
-        var hudLeft = if (onRight) plotRight - drawW - 3f * density else padLeft + 3f * density
+        var hudLeft = if (hudPlaceRight) plotRight - drawW - 3f * density else padLeft + 3f * density
         if (hudLeft < padLeft + 1f * density) hudLeft = padLeft + 1f * density
         if (hudLeft + drawW > plotRight - 1f * density) hudLeft = plotRight - 1f * density - drawW
         val hudTop = padTop + 3f * density
-        hudRect.set(hudLeft, hudTop, hudLeft + drawW, hudTop + hudH)
+        hudRect.set(hudLeft, hudTop, hudLeft + drawW, hudTop + hudBoxH)
         canvas.drawRect(hudRect, hudBgPaint)
         canvas.drawRect(hudRect, hudBorderPaint)
 
-        val textLeft = hudLeft + padH
-        val line1Base = hudTop + padV + hudTimePaint.textSize - 1f * density
+        val textLeft = hudLeft + hudPadH
+        val line1Base = hudTop + hudPadV + hudTimePaint.textSize - 1f * density
         if (hudTime.isNotEmpty()) {
             canvas.drawText(hudTime, textLeft, line1Base, hudTimePaint)
-            canvas.drawText(hudPct, textLeft + timeW + gapTime, line1Base, pctPaint)
+            canvas.drawText(hudPct, textLeft + hudTimeW + gapTime, line1Base, pctPaint)
         } else {
             canvas.drawText(hudPct, textLeft, line1Base, pctPaint)
         }
-        val line2Base = line1Base + lineGap + hudOhlcvPaint.textSize
+        val line2Base = line1Base + hudLineGap + hudOhlcvPaint.textSize
         canvas.drawText(hudOhlcv, textLeft, line2Base, hudOhlcvPaint)
     }
 
